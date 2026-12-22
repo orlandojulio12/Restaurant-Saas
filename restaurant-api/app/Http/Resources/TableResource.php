@@ -3,7 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Order;
-
+use App\Services\MesaSesion;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -47,12 +47,19 @@ class TableResource extends JsonResource
             ];
         });
 
+        // Solo el código en vigor: el mesero no puede dictar uno que ya no abre
+        // nada. Va antes del aviso porque al caducar se lo lleva consigo.
+        $codigo = app(MesaSesion::class)->vigente($this->resource);
+
         return [
             'id'           => $this->id,
             'number'       => $this->number,
             'capacity'     => $this->capacity,
             'status'       => $this->status,
             'qr_code'      => $this->qr_code,
+            'session_code' => $codigo,
+            'call_type'    => $this->call_type,
+            'called_at'    => $this->called_at,
             'zone'         => $this->whenLoaded('zone', fn() => $this->zone ? [
                 'id'   => $this->zone->id,
                 'name' => $this->zone->name,

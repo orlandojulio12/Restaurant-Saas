@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\TableStatusUpdated;
 use App\Models\Order;
 use App\Models\RestaurantSetting;
 use App\Models\RestaurantTable;
@@ -44,7 +45,11 @@ class MesaSesion
 
         $reciente = $mesa->session_opened_at?->gt(now()->subMinutes(self::MINUTOS_SIN_PEDIDOS));
 
-        if ($reciente || $mesa->orders()->whereIn('status', Order::ACTIVOS)->exists()) {
+        // Con los pedidos ya cargados (el plano lista todas las mesas) no se
+        // hace una consulta más por cada una.
+        if ($reciente || ($mesa->relationLoaded('orders')
+            ? $mesa->orders->whereIn('status', Order::ACTIVOS)->isNotEmpty()
+            : $mesa->orders()->whereIn('status', Order::ACTIVOS)->exists())) {
             return $mesa->session_code;
         }
 
@@ -86,8 +91,8 @@ class MesaSesion
             return null;
         }
 
-        $clave   = "codigo-mesa:{$mesa->id}";
-        $bloqueo = "codigo-mesa-bloqueo:{$mesa->id}";
+        $clave   = $this->claveFallos($mesa);
+        $bloqueo = $this->claveBloqueo($mesa);
 
         if (RateLimiter::tooManyAttempts($bloqueo, 1)) {
             return $this->bloqueada(RateLimiter::availableIn($bloqueo));
@@ -113,15 +118,68 @@ class MesaSesion
         return $this->codigoIncorrecto();
     }
 
+    /**
+     * Deja el aviso de la mesa y lo emite; false si no cambia nada.
+     *
+     * Solo hay un aviso pendiente por mesa y la cuenta pesa más que llamar al
+     * mesero. Repetirlo no reemite ni reinicia el reloj: diez toques son un
+     * aviso, no diez.
+     */
+    public function avisar(RestaurantTable $mesa, string $tipo): bool
+    {
+        $cambio = DB::transaction(function () use ($mesa, $tipo) {
+            // Dos toques a la vez desde dos móviles no pueden emitir dos veces.
+            $bloqueada = RestaurantTable::lockForUpdate()->findOrFail($mesa->id);
+
+            $sinCambio = $bloqueada->call_type === $tipo || $bloqueada->call_type === 'bill';
+
+            if (!$sinCambio) {
+                $bloqueada->update(['call_type' => $tipo, 'called_at' => now()]);
+            }
+
+            $mesa->setRawAttributes($bloqueada->getAttributes(), true);
+
+            return !$sinCambio;
+        });
+
+        if ($cambio) {
+            event(new TableStatusUpdated($mesa));
+        }
+
+        return $cambio;
+    }
+
+    /** El mesero ya fue: se quita el aviso y los demás paneles se enteran. */
+    public function atender(RestaurantTable $mesa): void
+    {
+        $mesa->update(['call_type' => null, 'called_at' => null]);
+
+        event(new TableStatusUpdated($mesa));
+    }
+
     /** Termina la sesión: el siguiente que escanee abre la mesa de nuevo. */
     public function cerrar(RestaurantTable $mesa): void
     {
+        // El siguiente grupo no hereda los fallos ni el bloqueo de este.
+        RateLimiter::clear($this->claveFallos($mesa));
+        RateLimiter::clear($this->claveBloqueo($mesa));
+
         $mesa->update([
             'session_code'      => null,
             'session_opened_at' => null,
             'call_type'         => null,
             'called_at'         => null,
         ]);
+    }
+
+    private function claveFallos(RestaurantTable $mesa): string
+    {
+        return "codigo-mesa:{$mesa->id}";
+    }
+
+    private function claveBloqueo(RestaurantTable $mesa): string
+    {
+        return "codigo-mesa-bloqueo:{$mesa->id}";
     }
 
     private function codigoIncorrecto(): JsonResponse

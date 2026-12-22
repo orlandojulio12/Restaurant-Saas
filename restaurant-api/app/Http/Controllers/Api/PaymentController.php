@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\TableStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
+use App\Services\MesaSesion;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +18,10 @@ class PaymentController extends Controller
 {
     private const METODOS = ['cash', 'card', 'nequi', 'daviplata', 'bancolombia', 'transfer', 'other'];
 
-    public function __construct(private readonly OrderService $orders) {}
+    public function __construct(
+        private readonly OrderService $orders,
+        private readonly MesaSesion $sesion,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -246,6 +251,15 @@ class PaymentController extends Controller
             if ($order->status !== 'closed') {
                 $this->orders->close($order);
             }
+        }
+
+        // Sin nada abierto, la sesión de la mesa terminó: se van el código y el
+        // aviso. Un cobro parcial no toca nada, que los demás siguen sentados.
+        if (!$table->orders()->whereIn('status', Order::ACTIVOS)->exists()) {
+            // Releída: un aviso pudo llegar mientras se cobraba.
+            $libre = $table->fresh();
+            $this->sesion->cerrar($libre);
+            event(new TableStatusUpdated($libre));
         }
 
         return response()->json([

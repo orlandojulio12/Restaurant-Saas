@@ -121,6 +121,42 @@ class MenuController extends Controller
     }
 
     /**
+     * Llamar al mesero o pedir la cuenta desde la mesa.
+     *
+     * Pide el código como el resto: desde fuera, con una foto del QR, no se
+     * puede mandar al mesero de paseo. "Pedir la cuenta" solo avisa; el cobro
+     * sigue siendo manual.
+     */
+    public function callWaiter(Request $request, string $restaurantSlug, string $qrCode): JsonResponse
+    {
+        $restaurant = Restaurant::where('slug', $restaurantSlug)
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
+            ->where('qr_code', $qrCode)
+            ->firstOrFail();
+
+        $data = $request->validate([
+            'type' => ['required', 'in:waiter,bill'],
+        ]);
+
+        $codigo = $request->input('code');
+
+        if ($error = $this->sesion->verificar($mesa, is_string($codigo) ? $codigo : null)) {
+            return $error;
+        }
+
+        $this->sesion->avisar($mesa, $data['type']);
+
+        // El aviso vigente, que puede no ser el pedido: la cuenta no se pisa.
+        return response()->json([
+            'call_type' => $mesa->call_type,
+            'called_at' => $mesa->called_at,
+        ]);
+    }
+
+    /**
      * Lo que la mesa lleva pedido, para el propio comensal.
      *
      * Sin esto cada móvil pide a ciegas: tres personas sentadas juntas escanean

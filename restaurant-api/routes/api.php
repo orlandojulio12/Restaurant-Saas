@@ -49,6 +49,10 @@ Route::get('/menu/{restaurantSlug}/mesa/{qrCode}', [MenuController::class, 'tabl
 Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/abrir', [MenuController::class, 'openTable'])
     ->middleware('throttle:10,1,abrir-mesa');
 
+// Llamar al mesero o pedir la cuenta. Contador propio, como al abrir.
+Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/llamar', [MenuController::class, 'callWaiter'])
+    ->middleware('throttle:6,1,llamar-mesero');
+
 // Crear pedidos sin autenticar necesita freno: es la ruta más abusable.
 Route::post('/orders/qr', [OrderController::class, 'storeFromQr'])->middleware('throttle:10,1');
 
@@ -71,6 +75,8 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
     // Mesas
     Route::apiResource('tables', TableController::class);
     Route::get('/tables/{table}/orders', [TableController::class, 'activeOrders']);
+    Route::post('/tables/{table}/atender', [TableController::class, 'attend']);
+    Route::post('/tables/{table}/reiniciar-codigo', [TableController::class, 'resetCode']);
 
     // Menú (gestión)
     Route::apiResource('categories',        CategoryController::class);

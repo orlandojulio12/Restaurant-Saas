@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\TableStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\TableResource;
 use App\Models\Order;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
+use App\Services\MesaSesion;
 use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +17,10 @@ use Illuminate\Validation\Rule;
 
 class TableController extends Controller
 {
-    public function __construct(private readonly PlanService $plans) {}
+    public function __construct(
+        private readonly PlanService $plans,
+        private readonly MesaSesion $sesion,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -97,6 +102,36 @@ class TableController extends Controller
         $table->delete();
 
         return response()->json(null, 204);
+    }
+
+    /** El mesero atendió el aviso de la mesa. */
+    public function attend(Request $request, RestaurantTable $table): JsonResponse
+    {
+        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+
+        $this->sesion->atender($table);
+
+        return $this->conPedidos($table);
+    }
+
+    /** Borra el código: el siguiente que escanee abre la mesa de nuevo. */
+    public function resetCode(Request $request, RestaurantTable $table): JsonResponse
+    {
+        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+
+        $this->sesion->cerrar($table);
+        event(new TableStatusUpdated($table));
+
+        return $this->conPedidos($table);
+    }
+
+    private function conPedidos(RestaurantTable $table): JsonResponse
+    {
+        $table->load(['zone', 'orders' => fn($q) =>
+            $q->whereNotIn('status', ['closed', 'cancelled'])->with('items')
+        ]);
+
+        return response()->json(new TableResource($table));
     }
 
     public function activeOrders(Request $request, RestaurantTable $table): JsonResponse
