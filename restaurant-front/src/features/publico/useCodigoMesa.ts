@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AbrirMesaPub } from '../../api/tipos'
 import { publico } from './clientePublico'
@@ -10,7 +11,8 @@ import { publico } from './clientePublico'
  * lo vuelve a pedir. Tiene tres valores: `null` (móvil recién llegado, se abre
  * solo), el código, o `''` (el que tenía dejó de valer). Con `''` no se abre
  * nada sin un toque: quien acaba de pagar y sigue con la carta en la mano
- * volvería a ocupar la mesa sin querer, incluso después de recargar.
+ * volvería a ocupar la mesa sin querer, incluso después de recargar. El `''`
+ * se queda guardado hasta que llega un código de verdad; el toque no se guarda.
  */
 export function useCodigoMesa({
   slug,
@@ -28,6 +30,7 @@ export function useCodigoMesa({
 }) {
   const cliente = useQueryClient()
   const claveAbrir = ['abrir-mesa', slug, codigoMesa]
+  const [pidioAbrir, setPidioAbrir] = useState(false)
 
   // Es un POST, pero va como consulta para que salga una sola vez: un efecto
   // lanzado dos veces se respondería a sí mismo "esta mesa ya está abierta".
@@ -38,7 +41,7 @@ export function useCodigoMesa({
       if (data.code) setCodigo(data.code)
       return data
     },
-    enabled: requerido && codigo === null,
+    enabled: requerido && (codigo === null || (codigo === '' && pidioAbrir)),
     retry: false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -47,7 +50,7 @@ export function useCodigoMesa({
 
   /** Abrir porque el comensal lo pide: la mesa pudo quedarse libre. */
   function reabrir() {
-    setCodigo(null)
+    setPidioAbrir(true)
     void cliente.resetQueries({ queryKey: claveAbrir })
   }
 
@@ -57,6 +60,7 @@ export function useCodigoMesa({
    */
   function rechazar(usado: string | null) {
     if (usado) {
+      setPidioAbrir(false)
       // Fuera el resultado de la apertura anterior. No relanza nada: con un
       // código guardado la consulta está apagada.
       void cliente.resetQueries({ queryKey: claveAbrir })
@@ -70,5 +74,7 @@ export function useCodigoMesa({
   // `code: null` es que el ajuste se apagó después de cargar la carta.
   const falta = requerido && !codigo && apertura.data?.code !== null
 
-  return { falta, cerrada: falta && codigo === '', apertura, reabrir, rechazar }
+  const cerrada = falta && codigo === '' && !pidioAbrir
+
+  return { falta, cerrada, apertura, reabrir, rechazar }
 }

@@ -83,7 +83,7 @@ export default function CodigoMesa({
     return (
       <Panel
         titulo="La cuenta de esta mesa se cerró"
-        texto="Si vais a pedir algo más, abre la mesa de nuevo."
+        texto="Si van a pedir algo más, abre la mesa de nuevo."
       >
         <button
           type="button"
@@ -104,7 +104,8 @@ export default function CodigoMesa({
     return <Panel titulo="Abriendo la mesa…" texto="Un momento." />
   }
 
-  const abierta = falloDeMesa(falloAlAbrir).tipo === 'abierta'
+  const alAbrir = falloDeMesa(falloAlAbrir)
+  const abierta = alAbrir.tipo === 'abierta'
 
   return (
     <Panel
@@ -112,7 +113,10 @@ export default function CodigoMesa({
       texto={
         abierta
           ? 'Escribe el código de 4 cifras. Lo tiene quien abrió la mesa, o el mesero.'
-          : 'Revisa la conexión y vuelve a intentarlo. Si ya tienes el código, escríbelo.'
+          : textoDeFallo(
+              alAbrir,
+              'Revisa la conexión y vuelve a intentarlo. Si ya tienes el código, escríbelo.',
+            )
       }
     >
       <form

@@ -254,6 +254,10 @@ export default function MenuPublico() {
     setCodigo,
   })
 
+  // Bloqueo o freno al consultar la cuenta. Va aparte del error de la consulta,
+  // que se borra en cada sondeo mientras no haya datos y haría parpadear el aviso.
+  const [problema, setProblema] = useState<string | null>(null)
+
   // La cuenta de la mesa se refresca sola: mientras miras la carta, alguien
   // sentado enfrente puede estar pidiendo.
   const { data: mesa } = useQuery({
@@ -261,10 +265,17 @@ export default function MenuPublico() {
     queryFn: async () => {
       try {
         const params = codigo ? { code: codigo } : {}
-        return (await publico.get<EstadoMesaPub>(`/menu/${slug}/mesa/${codigoMesa}`, { params }))
-          .data
+        const respuesta = await publico.get<EstadoMesaPub>(`/menu/${slug}/mesa/${codigoMesa}`, {
+          params,
+        })
+        setProblema(null)
+        return respuesta.data
       } catch (error) {
-        if (falloDeMesa(error).tipo === 'codigo') sesion.rechazar(codigo)
+        const fallo = falloDeMesa(error)
+        if (fallo.tipo === 'codigo') sesion.rechazar(codigo)
+        setProblema(
+          fallo.tipo === 'bloqueado' || fallo.tipo === 'espera' ? textoDeFallo(fallo, '') : null,
+        )
         throw error
       }
     },
@@ -461,12 +472,12 @@ export default function MenuPublico() {
           rondas={rondas.length}
           totalMesa={mesa?.total ?? 0}
           moneda={moneda}
-          hayMesa={Boolean(mesa) || sesion.falta}
-          sinCuenta={sesion.falta}
+          hayMesa={Boolean(mesa) || sesion.falta || problema !== null}
+          sinCuenta={sesion.falta || !mesa}
           rotulo={
             sesion.cerrada
               ? 'La cuenta de esta mesa se cerró'
-              : 'Llamar al mesero o pedir la cuenta'
+              : (!sesion.falta && problema) || 'Llamar al mesero o pedir la cuenta'
           }
           onCarrito={() => setHoja('carrito')}
           onComanda={() => setHoja('comanda')}
@@ -546,6 +557,7 @@ export default function MenuPublico() {
           moneda={moneda}
           mesa={data.table?.number ?? ''}
           reciente={reciente}
+          problema={problema}
           avisos={
             mesa && (
               <>
@@ -1052,6 +1064,7 @@ function HojaComanda({
   moneda,
   mesa,
   reciente,
+  problema,
   avisos,
   onCerrar,
 }: {
@@ -1062,14 +1075,27 @@ function HojaComanda({
   moneda: string
   mesa: string
   reciente: number | null
+  /** Por qué no se puede consultar la cuenta ahora mismo. */
+  problema: string | null
   avisos: React.ReactNode
   onCerrar: () => void
 }) {
   const [reparto, setReparto] = useState<'suyo' | 'iguales'>('suyo')
+  // Sin cuenta que enseñar, ni "no hay pedidos" ni un total en cero: no se sabe.
+  const aCiegas = problema !== null && rondas.length === 0
 
   return (
     <Hoja titulo={mesa ? `Mesa ${mesa}` : 'La cuenta'} onCerrar={onCerrar} cerrar="Seguir viendo">
       <div className="flex-1 overflow-y-auto px-5 py-4">
+        {problema && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg bg-cancelado-suave px-3 py-2 text-sm text-cancelado"
+          >
+            {problema}
+          </p>
+        )}
+
         {comensales.length > 1 && (
           <Reparto
             comensales={comensales}
@@ -1081,7 +1107,7 @@ function HojaComanda({
           />
         )}
 
-        {rondas.length === 0 ? (
+        {aCiegas ? null : rondas.length === 0 ? (
           <p className="py-10 text-center text-piedra-500">
             Todavía no habéis pedido nada. Lo que pida cualquiera de la mesa aparece aquí.
           </p>
@@ -1145,10 +1171,14 @@ function HojaComanda({
       </div>
 
       <footer className="border-t border-piedra-200 p-5">
-        <div className="mb-3 flex items-baseline justify-between">
-          <span className="font-semibold text-piedra-700">Total de la mesa</span>
-          <span className="cifras text-2xl font-bold text-piedra-900">{dinero(total, moneda)}</span>
-        </div>
+        {!aCiegas && (
+          <div className="mb-3 flex items-baseline justify-between">
+            <span className="font-semibold text-piedra-700">Total de la mesa</span>
+            <span className="cifras text-2xl font-bold text-piedra-900">
+              {dinero(total, moneda)}
+            </span>
+          </div>
+        )}
 
         {avisos}
 
