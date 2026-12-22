@@ -57,6 +57,11 @@ class PropuestaQrTest extends TestCase
             'restaurant_id' => $this->restaurant->id, 'number' => '5', 'capacity' => 4,
             'qr_code' => Str::uuid()->toString(),
         ]);
+
+        // El código de la mesa se prueba en CodigoMesaTest; aquí estorba.
+        RestaurantSetting::create([
+            'restaurant_id' => $this->restaurant->id, 'key_name' => 'qr_table_code', 'value' => '0',
+        ]);
     }
 
     private function pedirDesdeQr()

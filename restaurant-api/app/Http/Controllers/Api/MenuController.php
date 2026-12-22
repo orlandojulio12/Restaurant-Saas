@@ -7,11 +7,14 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
+use App\Services\MesaSesion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class MenuController extends Controller
 {
+    public function __construct(private readonly MesaSesion $sesion) {}
+
     public function public(Request $request, string $restaurantSlug): JsonResponse
     {
         $restaurant = Restaurant::where('slug', $restaurantSlug)
@@ -56,6 +59,8 @@ class MenuController extends Controller
             ],
             // null si el QR no corresponde a ninguna mesa de este restaurante.
             'table'      => $mesa,
+            // Para que la carta sepa si tiene que pedir el código de la mesa.
+            'table_code_required' => $this->sesion->requiereCodigo($restaurant->id),
             'categories' => $categories->map(fn($cat) => [
                 'id'       => $cat->id,
                 'name'     => $cat->name,
@@ -84,19 +89,12 @@ class MenuController extends Controller
     }
 
     /**
-     * Lo que la mesa lleva pedido, para el propio comensal.
+     * El primero que escanea abre la mesa y se lleva el código.
      *
-     * Sin esto cada móvil pide a ciegas: tres personas sentadas juntas escanean
-     * el mismo código, cada una arma su carrito por su cuenta y ninguna ve lo
-     * que ya mandaron las demás. El resultado son limonadas duplicadas y gente
-     * preguntándole al mesero si su plato entró.
-     *
-     * Se identifica por el código del QR, no por el id de la mesa: quien tiene
-     * el código está sentado ahí. Aun así solo salen líneas, estados y totales
-     * —nunca el teléfono ni el nombre del cliente registrado—, porque el código
-     * está impreso a la vista de cualquiera que pase.
+     * Si ya está abierta no se devuelve nada: el código lo tiene que dar quien
+     * está sentado (o el mesero), no la API.
      */
-    public function tableState(string $restaurantSlug, string $qrCode): JsonResponse
+    public function openTable(string $restaurantSlug, string $qrCode): JsonResponse
     {
         $restaurant = Restaurant::where('slug', $restaurantSlug)
             ->where('is_active', true)
@@ -105,6 +103,90 @@ class MenuController extends Controller
         $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
             ->where('qr_code', $qrCode)
             ->firstOrFail();
+
+        if (!$this->sesion->requiereCodigo($restaurant->id)) {
+            return response()->json(['code' => null]);
+        }
+
+        $codigo = $this->sesion->abrir($mesa);
+
+        if ($codigo === null) {
+            return response()->json([
+                'error'   => 'mesa_abierta',
+                'message' => 'Esta mesa ya está abierta. Pide el código a quien la abrió o al mesero.',
+            ], 409);
+        }
+
+        return response()->json(['code' => $codigo], 201);
+    }
+
+    /**
+     * Llamar al mesero o pedir la cuenta desde la mesa.
+     *
+     * Pide el código como el resto: desde fuera, con una foto del QR, no se
+     * puede mandar al mesero de paseo. "Pedir la cuenta" solo avisa; el cobro
+     * sigue siendo manual.
+     */
+    public function callWaiter(Request $request, string $restaurantSlug, string $qrCode): JsonResponse
+    {
+        $restaurant = Restaurant::where('slug', $restaurantSlug)
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
+            ->where('qr_code', $qrCode)
+            ->firstOrFail();
+
+        $data = $request->validate([
+            'type' => ['required', 'in:waiter,bill'],
+        ]);
+
+        $codigo = $request->input('code');
+
+        if ($error = $this->sesion->verificar($mesa, is_string($codigo) ? $codigo : null)) {
+            return $error;
+        }
+
+        $this->sesion->avisar($mesa, $data['type']);
+
+        // El aviso vigente, que puede no ser el pedido: la cuenta no se pisa.
+        return response()->json([
+            'call_type' => $mesa->call_type,
+            'called_at' => $mesa->called_at,
+        ]);
+    }
+
+    /**
+     * Lo que la mesa lleva pedido, para el propio comensal.
+     *
+     * Sin esto cada móvil pide a ciegas: tres personas sentadas juntas escanean
+     * el mismo código, cada una arma su carrito por su cuenta y ninguna ve lo
+     * que ya mandaron las demás. El resultado son limonadas duplicadas y gente
+     * preguntándole al mesero si su plato entró.
+     *
+     * Se identifica por el código del QR, no por el id de la mesa, y además
+     * pide el código de la mesa (salvo que el restaurante lo tenga apagado):
+     * el QR solo no demuestra que haya alguien sentado. Aun así solo salen
+     * líneas, estados y totales —nunca el teléfono ni el nombre del cliente
+     * registrado—, porque el ajuste puede estar apagado y el QR está impreso a
+     * la vista de cualquiera que pase.
+     */
+    public function tableState(Request $request, string $restaurantSlug, string $qrCode): JsonResponse
+    {
+        $restaurant = Restaurant::where('slug', $restaurantSlug)
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
+            ->where('qr_code', $qrCode)
+            ->firstOrFail();
+
+        // Un `?code[]=` llegaría como array: eso es lo mismo que no mandar nada.
+        $codigo = $request->query('code');
+
+        if ($error = $this->sesion->verificar($mesa, is_string($codigo) ? $codigo : null)) {
+            return $error;
+        }
 
         // La cuenta abierta de la mesa son sus pedidos activos: al cobrar pasan
         // a 'closed' y desaparecen de aquí solos. No hace falta más sesión.
@@ -117,6 +199,8 @@ class MenuController extends Controller
 
         return response()->json([
             'table'  => ['id' => $mesa->id, 'number' => $mesa->number],
+            // El aviso al mesero que sigue sin atender: 'waiter', 'bill' o null.
+            'call_type' => $mesa->call_type,
             'orders' => $pedidos->values()->map(fn($pedido, $i) => [
                 'id'         => $pedido->id,
                 // Número de ronda dentro de la mesa, que es como lo cuenta el

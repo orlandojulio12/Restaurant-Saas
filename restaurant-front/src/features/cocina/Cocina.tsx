@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { pedidosApi } from '../../api/pedidos'
 import type { EstadoPedido, Pedido } from '../../api/tipos'
+import { useAvisoSonoro } from '../../lib/avisoSonoro'
 import { hora, minutosDesde, TIPOS, transcurrido } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
-import { useAvisoSonoro, useCanalCocina } from './useCanalCocina'
+import { useCanalCocina } from './useCanalCocina'
 
 /**
  * Tablero de cocina.

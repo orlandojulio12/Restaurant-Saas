@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\Restaurant;
+use App\Models\RestaurantSetting;
 use App\Models\RestaurantTable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -57,6 +58,11 @@ class MenuPublicoTest extends TestCase
         $this->mesa = RestaurantTable::create([
             'restaurant_id' => $this->restaurant->id, 'number' => '5', 'capacity' => 4,
             'qr_code' => Str::uuid()->toString(), 'status' => 'available',
+        ]);
+
+        // El código de la mesa se prueba en CodigoMesaTest; aquí estorba.
+        RestaurantSetting::create([
+            'restaurant_id' => $this->restaurant->id, 'key_name' => 'qr_table_code', 'value' => '0',
         ]);
     }
 
@@ -152,7 +158,7 @@ class MenuPublicoTest extends TestCase
             'items'           => [['product_id' => $this->producto->id, 'quantity' => 1]],
         ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['qr_code', 'table_id']);
+            ->assertJsonValidationErrors(['qr_code']);
     }
 
     public function test_ocupa_la_mesa_al_pedir(): void

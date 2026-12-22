@@ -77,6 +77,11 @@ los cierra todos juntos — o solo los `order_ids` que se le pasen, que es como 
 cobra a un comensal suelto. Ver *La mesa es la cuenta compartida* en el CLAUDE.md
 del backend.
 
+**Para pedir hace falta el código de la mesa, no solo el QR.** El primero que escanea
+la abre y recibe 4 cifras; los demás las escriben, y con ellas se pide, se ve la
+cuenta y se llama al mesero o se pide la cuenta. La carta se ojea sin código. Se
+apaga con el ajuste `qr_table_code`. Ver *El código de la mesa y los avisos*.
+
 **El reparto por comensal se calcula en un solo sitio.** `Order::repartoPorComensal()`
 manda, y el frontend lo replica en `Cobrar.tsx` solo porque ahí los pedidos llegan
 por otra ruta (`/tables/{id}/orders`). Si cambia la regla —cómo se normaliza el
@@ -94,7 +99,7 @@ hecho que la marca es oscura.
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **240 tests** en el
+Backend y panel completos y verificados de punta a punta. **336 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Antes de producción

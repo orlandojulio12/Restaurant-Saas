@@ -17,15 +17,15 @@ restaurant-api/
     │   ├── Console/Commands/ GenerateDailySummaries.php
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
-    │   │   ├── Controllers/Api/  19 controladores
+    │   │   ├── Controllers/Api/  21 controladores
     │   │   ├── Middleware/   RestaurantScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
     │   ├── Models/           24 modelos
-    │   └── Services/         Inventory, Order, Plan, Image, Whatsapp, WhatsappBot
-    ├── database/migrations/  26 migraciones
+    │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
+    ├── database/migrations/  34 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        16 archivos · 172 tests
+    ├── tests/Feature/        31 archivos en Feature · 336 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -121,7 +121,7 @@ pero bajo `auth:sanctum`.
 |---|---|---|---|
 | `OrderCreated` | `.kitchen` | `order.created` | `OrderController@store` |
 | `OrderStatusUpdated` | `.kitchen`, `.waiters` | `order.status.updated` | `OrderController@updateStatus` |
-| `TableStatusUpdated` | `.tables` | `table.status.updated` | al liberar mesa en `updateStatus` |
+| `TableStatusUpdated` | `.tables` | `table.status.updated` | al liberar la mesa al cobrar; aviso al mesero, atender y reiniciar código |
 | `LowStockAlert` | `.admin` | `stock.low` | `InventoryService` al cruzar el mínimo |
 
 Todos los eventos definen `broadcastWith()` con un payload plano pensado para el front.
@@ -191,10 +191,10 @@ desaparecen solos. La sesión es implícita y se cierra sola.
 De ahí salen tres reglas que es fácil romper:
 
 - **`GET /menu/{slug}/mesa/{qrCode}`** (público) devuelve lo que lleva la mesa
-  para el propio comensal. El código del QR hace de credencial: quien lo tiene
-  está sentado ahí. Aun así solo salen líneas, estados y totales — nunca el
-  teléfono ni el nombre del cliente registrado, porque el código está impreso a
-  la vista de cualquiera que pase.
+  para el propio comensal. Pide además el código de la mesa (abajo), porque el QR
+  solo no demuestra que haya alguien sentado. Aun así solo salen líneas, estados y
+  totales — nunca el teléfono ni el nombre del cliente registrado, porque el ajuste
+  puede estar apagado y el QR está impreso a la vista de cualquiera que pase.
 - **`TableResource` agrega por mesa.** `active_order` es *el que reclama
   atención* (una propuesta sin confirmar si la hay, si no el más viejo), no "el"
   pedido. El dinero va en `active_total` y el conteo en `active_orders_count`:
@@ -222,6 +222,69 @@ De ahí salen tres reglas que es fácil romper:
   reduce a los pedidos elegidos**: que Luis no haya confirmado no es asunto de
   Ana, y ahí la mesa sigue abierta a propósito.
 
+## El código de la mesa y los avisos
+
+Un QR impreso se puede fotografiar y usar desde casa. Por eso la mesa tiene una
+sesión con un **código de 4 cifras** (`tables.session_code`): el primero que
+escanea la abre y lo recibe, y quien llega después lo escribe, con lo que todos
+caen en la misma cuenta sin que el mesero intervenga. Toda la regla vive en
+`Services/MesaSesion`.
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /menu/{slug}/mesa/{qr}/abrir` | público, 10/min | devuelve el código; 409 `mesa_abierta` (sin él) si ya lo tiene otro |
+| `GET /menu/{slug}/mesa/{qr}?code=` | público | la cuenta y el `call_type` pendiente |
+| `POST /orders/qr` con `code` | público | pide |
+| `POST /menu/{slug}/mesa/{qr}/llamar` con `type`, `code` | público, 6/min | `waiter` o `bill` |
+| `POST /tables/{table}/atender` | personal | quita el aviso |
+| `POST /tables/{table}/reiniciar-codigo` | admin, mesero | cierra la sesión |
+
+El ajuste `qr_table_code` (activado por defecto) lo apaga todo: `abrir` responde
+`code: null` y ninguna ruta pide nada. `TableResource` expone `session_code`,
+`call_type` y `called_at` al panel para que el mesero pueda dictar el código; el
+menú público solo dice si hace falta (`table_code_required`).
+
+**Fuerza bruta.** Cinco códigos fallados bloquean la mesa 5 minutos (429
+`codigo_bloqueado` con `retry_after`). El freno es por mesa y no por IP, porque
+10.000 combinaciones se prueban rápido rotando direcciones. Solo cuentan los
+fallos —no mandar código no gasta intento— y **acertar no limpia el contador**: la
+carta consulta la mesa en bucle con el código bueno y eso regalaría intentos a
+quien prueba desde fuera. El bloqueo va en su propia clave para que dure entero
+desde el quinto fallo.
+
+Mientras dura el bloqueo **hasta el código bueno recibe 429**, y es a propósito:
+si pasara, quien prueba sabría que acertó. Los fallos contra una mesa sin abrir no
+cuentan, porque no hay código que adivinar. Queda un coste asumido: alguien que
+tuvo el QR en la mano puede seguir bloqueando esa mesa 5 minutos desde fuera; el
+mesero lo quita con `reiniciar-codigo`.
+
+Por eso **`POST /orders/qr` exige `qr_code` y no admite `table_id`** (sin él, 422).
+El slug es público y los ids son secuenciales: cualquiera habría bloqueado
+cualquier mesa abierta sin haber visto nunca su QR. El personal pide por `/orders`,
+con sesión.
+
+**Cupos por ruta.** Todo `throttle:` público lleva su prefijo (`login`, `menu`,
+`estado-mesa`, `pedido-qr`…): sin él Laravel los cuenta todos juntos por IP, y los
+móviles consultando la mesa en bucle dejaban sin cupo a los pedidos y al login del
+personal. `abrir` y `llamar` usan limitadores con nombre (`AppServiceProvider`)
+por IP **y QR**, porque las mesas comparten el wifi del local y unas gastarían el
+cupo de las otras.
+
+**La sesión la cierra cobrar.** `OrderService::close` llama a
+`cerrarSiSinPedidos()`: cuando no queda ningún pedido activo se van el código, el
+aviso y los contadores de intentos. Un cobro parcial no toca nada, y **anular,
+rechazar una propuesta o borrar un pedido tampoco**: eso no echa a quien sigue
+sentado. Para las mesas abandonadas, o abiertas desde fuera, el código caduca si
+no hay pedidos activos y se abrió hace más de 30 minutos; la caducidad es
+perezosa, se aplica en `vigente()` al consultarlo, sin tarea programada. Y para no
+esperar está `reiniciar-codigo`.
+
+**Un aviso pendiente por mesa** (`call_type`, `called_at`). `bill` pesa más que
+`waiter`: pisa al otro y no se deja pisar. Repetirlo no reemite ni reinicia el
+reloj —diez toques son un aviso—, pero `avisar()` sí renueva `session_opened_at`,
+para que la caducidad no se lleve una llamada recién hecha. «Pedir la cuenta»
+solo avisa; el cobro sigue siendo manual.
+
 ## Tipos de pedido
 
 `orders.type` es `dine_in | delivery | counter | takeaway`.
@@ -241,7 +304,7 @@ la mesa de un `takeaway` pedido desde el salón.
 
 ## Modelo de datos
 
-25 migraciones, prefijo `2026_04_01_0101xx`, en orden de dependencias:
+Las tablas base llevan el prefijo `2026_04_01_0101xx`, en orden de dependencias:
 
 `plans` → `restaurants` → `restaurant_settings`, `users`, `shifts` → `categories` →
 `products` → `additional_groups` → `additionals` → `product_additional_groups` →
@@ -430,14 +493,15 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 20 controladores están implementados. Cobertura: **213 tests, 858 aserciones**
+Los 21 controladores están implementados. Cobertura: **336 tests, 1397 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
 |---|---|
-| Migraciones (26), modelos (24), seeders | ✅ |
+| Migraciones (34), modelos (24), seeders | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
+| Código de mesa, llamar al mesero y pedir la cuenta | ✅ |
 | Menú: categorías, productos (con imagen), grupos de adicionales, zonas | ✅ |
 | Clientes, usuarios, configuración | ✅ |
 | Inventario: ingredientes, recetas, movimientos, alertas | ✅ |

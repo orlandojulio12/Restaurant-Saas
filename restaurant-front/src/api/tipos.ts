@@ -28,6 +28,31 @@ export type TipoPedidoQr = Extract<TipoPedido, 'dine_in' | 'takeaway'>
 
 export type EstadoMesa = 'available' | 'occupied' | 'reserved' | 'disabled'
 
+/** Lo que la mesa está pidiendo desde el móvil: el mesero o la cuenta. */
+export type TipoAviso = 'waiter' | 'bill'
+
+/** Respuesta de POST /menu/{slug}/mesa/{qr}/abrir. */
+export type AbrirMesaPub = {
+  /** Null si el restaurante no pide código de mesa. */
+  code: string | null
+}
+
+/** Respuesta de POST /menu/{slug}/mesa/{qr}/llamar. */
+export type LlamarMesaPub = {
+  /** El aviso que queda pendiente, que puede no ser el pedido: la cuenta no se pisa. */
+  call_type: TipoAviso
+  called_at: string
+}
+
+/**
+ * Cuerpo de los errores del código de mesa (409, 403 y 429, en ese orden).
+ * El límite de peticiones de Laravel también da 429, pero sin `error`.
+ */
+export type ErrorMesaPub =
+  | { error: 'mesa_abierta'; message: string }
+  | { error: 'codigo_mesa'; message: string }
+  | { error: 'codigo_bloqueado'; message: string; retry_after: number }
+
 export type MetodoPago =
   | 'cash'
   | 'card'
@@ -126,6 +151,11 @@ export type Mesa = {
   capacity: number
   qr_code: string
   status: EstadoMesa
+  /** El código de 4 cifras en vigor, para dictárselo a quien llegue. */
+  session_code: string | null
+  /** Aviso sin atender. */
+  call_type: TipoAviso | null
+  called_at: string | null
   /** Solo viene si el backend cargó la relación. */
   zone?: { id: number; name: string } | null
   /**

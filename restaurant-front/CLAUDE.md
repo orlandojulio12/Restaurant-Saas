@@ -32,7 +32,7 @@ src/
 │   ├── inventario/ ingredientes, movimientos, recetas
 │   ├── reportes/ · finanzas/ · clientes/ · ajustes/ · inicio/
 │   └── publico/  menú del QR — sin sesión
-└── lib/formato.ts  dinero, fechas, estados
+└── lib/          formato.ts (dinero, fechas, estados), paleta, tiempo real, aviso sonoro
 ```
 
 ## Los tipos son un espejo escrito a mano
@@ -114,6 +114,33 @@ el nombre del comensal viven en `localStorage` por mesa (`useRecordado`), que
 devuelve el par de `useState` **con actualizador funcional**: sin él, dos toques
 seguidos en la carta pierden el segundo plato.
 
+### El código de la mesa
+
+**La carta se ojea sin código; el código solo guarda pedir, ver la cuenta y
+llamar.** Por eso no hay pantalla de entrada: `CodigoMesa` sale dentro de la hoja
+de la cuenta, o al tocar «Enviar», y al pasarla se vuelve donde se estaba. Quien ya
+está dentro ve el código para pasárselo a su mesa (`AvisosMesa`, junto a «Llamar
+al mesero» y «Pedir la cuenta»). El aviso vigente se lee del estado de la mesa y
+no de este móvil, así que si llamó otro también sale como hecho.
+
+El código guardado (`useRecordado`, por restaurante y mesa) tiene **tres
+valores**, y la diferencia entre los dos vacíos es lo que importa:
+
+- `null` — móvil recién llegado: abre la mesa solo, sin preguntar nada.
+- cuatro cifras — está dentro.
+- `''` — el que tenía dejó de valer (403). Sale «La cuenta de esta mesa se cerró»
+  y **solo se reabre con un toque, nunca al recargar**. Si no, quien acaba de pagar
+  y sigue con la carta en la mano volvería a ocupar la mesa sin querer.
+
+Al recibir el 403 el código se borra en el acto: seguir sondeando con él gastaría
+los intentos del grupo que está sentado ahora. Por lo mismo, un código rechazado o
+un bloqueo no se reintentan.
+
+`useCodigoMesa` manda el `POST …/abrir` como consulta y no desde un efecto: lanzado
+dos veces, se respondería a sí mismo «esta mesa ya está abierta». Los errores se
+leen con `falloDeMesa` (`clientePublico.ts`) porque **hay dos 429 distintos**: el
+del código trae `error` y `retry_after`; el límite de peticiones llega pelado.
+
 ## Diseño
 
 El sistema vive en `src/index.css`, dentro de `@theme`. Hay una skill de diseño
@@ -173,6 +200,16 @@ scroll. En móvil se ve una columna a la vez con pestañas que llevan el conteo.
 `useCanalCocina` se suscribe al canal privado de Reverb. **Sin `queue:work` en el
 backend no llega ningún evento**, así que hay un `refetchInterval` de red de
 seguridad: sin él la cocina se quedaría mirando una pantalla congelada sin saberlo.
+
+`useCanalMesas` hace lo mismo para el plano de sala y suena con cada aviso nuevo de
+un comensal (si `notify_sound` está activo). Recuerda cuáles ya anunció porque la
+mesa emite también por otros cambios con el aviso todavía pendiente. El sonido es
+el de la cocina y vive en `lib/avisoSonoro.ts`.
+
+Cada tarjeta del plano muestra **lo más urgente**: quiere pagar, llama, pide
+(propuesta sin confirmar), el estado del pedido y, al final, el de la mesa. Los
+botones «Atendido» y «Reiniciar código» van fuera del enlace de la tarjeta, y el
+segundo solo para admin y mesero: a la caja el backend le daría 403.
 
 ## Comandos
 
