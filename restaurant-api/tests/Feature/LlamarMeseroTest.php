@@ -415,6 +415,42 @@ class LlamarMeseroTest extends TestCase
     }
 
     /** Mesa abierta, con pedidos y la cuenta pedida; deja la sesión del mozo. */
+    /** Las mesas comparten el wifi del local, así que el cupo no puede ser por IP. */
+    public function test_el_cupo_de_llamar_es_de_cada_mesa(): void
+    {
+        $codigo = $this->abrir();
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->llamar('waiter', $codigo)->assertOk();
+        }
+
+        $otra = $this->otraMesa();
+        $otra->update(['session_code' => '1234', 'session_opened_at' => now()]);
+
+        $this->postJson("/api/menu/el-rincon/mesa/{$otra->qr_code}/llamar", ['type' => 'waiter', 'code' => '1234'])
+            ->assertOk();
+    }
+
+    public function test_el_cupo_de_abrir_es_de_cada_mesa(): void
+    {
+        $this->abrir();
+
+        for ($i = 0; $i < 9; $i++) {
+            $this->postJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}/abrir")->assertStatus(409);
+        }
+
+        $this->postJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}/abrir")->assertStatus(429);
+        $this->postJson("/api/menu/el-rincon/mesa/{$this->otraMesa()->qr_code}/abrir")->assertCreated();
+    }
+
+    private function otraMesa(): RestaurantTable
+    {
+        return RestaurantTable::create([
+            'restaurant_id' => $this->restaurant->id, 'number' => '6', 'capacity' => 4,
+            'qr_code' => Str::uuid()->toString(), 'status' => 'occupied',
+        ]);
+    }
+
     private function mesaConAviso(int $pedidos): array
     {
         $codigo = $this->abrir();

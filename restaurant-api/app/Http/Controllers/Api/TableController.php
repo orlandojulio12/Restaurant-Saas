@@ -25,7 +25,7 @@ class TableController extends Controller
     public function index(Request $request): JsonResponse
     {
         $tables = RestaurantTable::with(['zone', 'orders' => fn($q) =>
-                $q->whereNotIn('status', ['closed', 'cancelled'])
+                $q->whereNotIn('status', Order::TERMINALES)
                   ->with('items')
             ])
             ->where('restaurant_id', $request->input('restaurant_id'))
@@ -68,11 +68,8 @@ class TableController extends Controller
     public function show(Request $request, RestaurantTable $table): JsonResponse
     {
         abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
-        $table->load(['zone', 'orders' => fn($q) =>
-            $q->whereNotIn('status', ['closed', 'cancelled'])->with('items')
-        ]);
 
-        return response()->json(new TableResource($table));
+        return $this->conPedidos($table);
     }
 
     public function update(Request $request, RestaurantTable $table): JsonResponse
@@ -128,7 +125,7 @@ class TableController extends Controller
     private function conPedidos(RestaurantTable $table): JsonResponse
     {
         $table->load(['zone', 'orders' => fn($q) =>
-            $q->whereNotIn('status', ['closed', 'cancelled'])->with('items')
+            $q->whereNotIn('status', Order::TERMINALES)->with('items')
         ]);
 
         return response()->json(new TableResource($table));

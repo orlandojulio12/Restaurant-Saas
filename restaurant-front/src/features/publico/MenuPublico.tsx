@@ -1109,7 +1109,7 @@ function HojaComanda({
 
         {aCiegas ? null : rondas.length === 0 ? (
           <p className="py-10 text-center text-piedra-500">
-            Todavía no habéis pedido nada. Lo que pida cualquiera de la mesa aparece aquí.
+            Todavía no han pedido nada. Lo que pida cualquiera de la mesa aparece aquí.
           </p>
         ) : (
           <ol className="flex flex-col gap-3">
@@ -1447,7 +1447,7 @@ function HojaCarrito({
             className="rounded-xl border border-piedra-300 px-3.5 py-2.5 focus:border-marca-500 focus:outline-none"
           />
           <span className="text-xs text-piedra-500">
-            Si en la mesa pedís varios, así sabemos de quién es cada plato.
+            Si en la mesa piden varios, así sabemos de quién es cada plato.
           </span>
         </label>
 

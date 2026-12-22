@@ -17,7 +17,7 @@ restaurant-api/
     │   ├── Console/Commands/ GenerateDailySummaries.php
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
-    │   │   ├── Controllers/Api/  19 controladores
+    │   │   ├── Controllers/Api/  21 controladores
     │   │   ├── Middleware/   RestaurantScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
@@ -25,7 +25,7 @@ restaurant-api/
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
     ├── database/migrations/  34 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        31 archivos en Feature · 332 tests en total
+    ├── tests/Feature/        31 archivos en Feature · 336 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -252,6 +252,24 @@ carta consulta la mesa en bucle con el código bueno y eso regalaría intentos a
 quien prueba desde fuera. El bloqueo va en su propia clave para que dure entero
 desde el quinto fallo.
 
+Mientras dura el bloqueo **hasta el código bueno recibe 429**, y es a propósito:
+si pasara, quien prueba sabría que acertó. Los fallos contra una mesa sin abrir no
+cuentan, porque no hay código que adivinar. Queda un coste asumido: alguien que
+tuvo el QR en la mano puede seguir bloqueando esa mesa 5 minutos desde fuera; el
+mesero lo quita con `reiniciar-codigo`.
+
+Por eso **`POST /orders/qr` exige `qr_code` y no admite `table_id`** (sin él, 422).
+El slug es público y los ids son secuenciales: cualquiera habría bloqueado
+cualquier mesa abierta sin haber visto nunca su QR. El personal pide por `/orders`,
+con sesión.
+
+**Cupos por ruta.** Todo `throttle:` público lleva su prefijo (`login`, `menu`,
+`estado-mesa`, `pedido-qr`…): sin él Laravel los cuenta todos juntos por IP, y los
+móviles consultando la mesa en bucle dejaban sin cupo a los pedidos y al login del
+personal. `abrir` y `llamar` usan limitadores con nombre (`AppServiceProvider`)
+por IP **y QR**, porque las mesas comparten el wifi del local y unas gastarían el
+cupo de las otras.
+
 **La sesión la cierra cobrar.** `OrderService::close` llama a
 `cerrarSiSinPedidos()`: cuando no queda ningún pedido activo se van el código, el
 aviso y los contadores de intentos. Un cobro parcial no toca nada, y **anular,
@@ -475,7 +493,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 20 controladores están implementados. Cobertura: **332 tests, 1342 aserciones**
+Los 21 controladores están implementados. Cobertura: **336 tests, 1397 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |

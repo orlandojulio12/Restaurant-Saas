@@ -152,7 +152,7 @@ export default function PanelLocal() {
 
           <Interruptor
             etiqueta="Pedir código de mesa"
-            ayuda="Quien llegue después necesita el código de 4 cifras de la mesa para pedir"
+            ayuda="Quien llegue después necesita el código de 4 cifras de la mesa para pedir, llamar al mesero o ver la cuenta"
             activo={ajustes.qr_table_code}
             onCambio={(v) => setAjustes({ ...ajustes, qr_table_code: v })}
           />

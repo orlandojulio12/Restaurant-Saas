@@ -193,11 +193,11 @@ class OrderController extends Controller
     {
         $data = $request->validate([
             'restaurant_slug'       => ['required', 'string'],
-            // El código del QR identifica la mesa sin ser adivinable. table_id
-            // sigue admitiéndose para el personal, pero no para el comensal:
-            // es secuencial y cambiarlo en la URL dejaría pedir a cuenta ajena.
-            'qr_code'               => ['required_without:table_id', 'nullable', 'string'],
-            'table_id'              => ['required_without:qr_code', 'nullable', 'integer'],
+            // El código del QR identifica la mesa sin ser adivinable, y es lo
+            // único que se admite: con un table_id secuencial, cualquiera podría
+            // bloquear mesas ajenas a fuerza de fallar el código. El personal
+            // crea sus pedidos por /orders, con sesión.
+            'qr_code'               => ['required', 'string'],
             // El código de 4 cifras de la mesa abierta.
             'code'                  => ['nullable', 'string'],
             // Para la mesa o para llevar. El comensal no puede abrir un
@@ -220,13 +220,9 @@ class OrderController extends Controller
             ->firstOrFail();
 
         // La mesa llega del cliente, así que se resuelve siempre contra este
-        // restaurante: ni el código ni el id valen si son de otro local.
+        // restaurante: un QR de otro local no vale.
         $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
-            ->when(
-                !empty($data['qr_code']),
-                fn($q) => $q->where('qr_code', $data['qr_code']),
-                fn($q) => $q->where('id', $data['table_id']),
-            )
+            ->where('qr_code', $data['qr_code'])
             ->first();
 
         if (!$mesa) {

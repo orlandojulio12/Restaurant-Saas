@@ -99,7 +99,7 @@ hecho que la marca es oscura.
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **332 tests** en el
+Backend y panel completos y verificados de punta a punta. **336 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Antes de producción

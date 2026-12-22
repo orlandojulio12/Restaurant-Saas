@@ -25,40 +25,44 @@ use App\Http\Controllers\Api\WhatsappController;
 
 // ── Rutas públicas ──────────────────────────────────────────────────────────
 
+// Cada límite lleva su prefijo: sin él, todos los `throttle:` públicos cuentan
+// en un mismo contador por IP, y los móviles consultando la mesa desde el wifi
+// del local dejaban sin cupo a los pedidos y hasta al login del personal.
+
 // Alta de un restaurante nuevo. Límite por hora: crea datos sin autenticar.
-Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:3,60');
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:3,60,registro');
 
 // Límite estricto: el login es el blanco natural de un ataque de fuerza bruta.
-Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
 
 // Broadcasting auth — requiere Sanctum pero va fuera del grupo para mayor compatibilidad
 Route::post('/broadcasting/auth', [BroadcastController::class, 'auth'])
     ->middleware('auth:sanctum');
 
 // Menú público — cliente escanea QR, no necesita token
-Route::get('/menu/{restaurantSlug}', [MenuController::class, 'public'])->middleware('throttle:60,1');
+Route::get('/menu/{restaurantSlug}', [MenuController::class, 'public'])->middleware('throttle:60,1,menu');
 
 // Lo que la mesa lleva pedido, para el propio comensal. El código del QR hace
 // de credencial: quien lo tiene está sentado en esa mesa. Se consulta en bucle
 // mientras la carta está abierta, así que el límite es más holgado.
 Route::get('/menu/{restaurantSlug}/mesa/{qrCode}', [MenuController::class, 'tableState'])
-    ->middleware('throttle:120,1');
+    ->middleware('throttle:120,1,estado-mesa');
 
-// Abrir la mesa: el primero que escanea recibe el código. El prefijo le da un
-// contador propio; sin él compartiría cupo con las consultas en bucle de arriba.
+// Abrir la mesa: el primero que escanea recibe el código. El cupo es de cada
+// mesa (ver AppServiceProvider), porque todas salen por la misma IP.
 Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/abrir', [MenuController::class, 'openTable'])
-    ->middleware('throttle:10,1,abrir-mesa');
+    ->middleware('throttle:abrir-mesa');
 
-// Llamar al mesero o pedir la cuenta. Contador propio, como al abrir.
+// Llamar al mesero o pedir la cuenta. También con cupo por mesa.
 Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/llamar', [MenuController::class, 'callWaiter'])
-    ->middleware('throttle:6,1,llamar-mesero');
+    ->middleware('throttle:llamar-mesero');
 
 // Crear pedidos sin autenticar necesita freno: es la ruta más abusable.
-Route::post('/orders/qr', [OrderController::class, 'storeFromQr'])->middleware('throttle:10,1');
+Route::post('/orders/qr', [OrderController::class, 'storeFromQr'])->middleware('throttle:10,1,pedido-qr');
 
 // WhatsApp webhook — Meta verifica con GET, envía mensajes con POST
 Route::get('/webhook/whatsapp',  [WhatsappController::class, 'verify']);
-Route::post('/webhook/whatsapp', [WhatsappController::class, 'webhook'])->middleware('throttle:300,1');
+Route::post('/webhook/whatsapp', [WhatsappController::class, 'webhook'])->middleware('throttle:300,1,whatsapp');
 
 // ── Rutas protegidas ─────────────────────────────────────────────────────────
 

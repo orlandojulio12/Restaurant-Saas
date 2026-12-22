@@ -199,14 +199,44 @@ class CodigoMesaTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
-    /** El id de la mesa es secuencial: por ahí tampoco se salta el código. */
-    public function test_pedir_por_table_id_tambien_exige_codigo(): void
+    /**
+     * El id es secuencial y el slug público: si la ruta lo admitiera, cualquiera
+     * sin el QR podría fallar el código cinco veces y bloquear una mesa ajena.
+     */
+    public function test_pedir_solo_con_table_id_da_422_y_no_gasta_intentos(): void
     {
-        $this->abrir()->assertCreated();
+        $codigo = $this->abrir()->json('code');
 
-        $this->pedir(null, ['qr_code' => null, 'table_id' => $this->mesa->id])->assertForbidden();
+        for ($i = 0; $i < 6; $i++) {
+            $this->pedir($this->otroCodigo($codigo), ['qr_code' => null, 'table_id' => $this->mesa->id])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors(['qr_code']);
+        }
 
+        $this->ver($codigo)->assertOk();
         $this->assertDatabaseCount('orders', 0);
+    }
+
+    /** Todos los móviles del local salen por la misma IP. */
+    public function test_consultar_la_mesa_en_bucle_no_gasta_el_cupo_de_pedir(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        for ($i = 0; $i < 11; $i++) {
+            $this->ver($codigo)->assertOk();
+        }
+
+        $this->pedir($codigo)->assertCreated();
+    }
+
+    public function test_consultar_el_menu_no_gasta_el_cupo_del_login(): void
+    {
+        for ($i = 0; $i < 6; $i++) {
+            $this->getJson('/api/menu/el-rincon')->assertOk();
+        }
+
+        // 422 por ir vacío: llegó al controlador, no lo paró el límite.
+        $this->postJson('/api/auth/login')->assertStatus(422);
     }
 
     public function test_pedir_con_codigo_bueno_crea_el_pedido(): void

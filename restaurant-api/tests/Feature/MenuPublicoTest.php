@@ -158,7 +158,7 @@ class MenuPublicoTest extends TestCase
             'items'           => [['product_id' => $this->producto->id, 'quantity' => 1]],
         ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['qr_code', 'table_id']);
+            ->assertJsonValidationErrors(['qr_code']);
     }
 
     public function test_ocupa_la_mesa_al_pedir(): void
