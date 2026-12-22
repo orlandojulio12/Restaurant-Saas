@@ -289,3 +289,11 @@ export const gestionAjustes = {
 
   borrarUsuario: async (id: number) => api.delete(`/users/${id}`),
 }
+
+/** Sala: lo que se hace sobre una mesa desde el plano. */
+export const gestionSala = {
+  atender: async (id: number) => (await api.post<Mesa>(`/tables/${id}/atender`)).data,
+
+  reiniciarCodigo: async (id: number) =>
+    (await api.post<Mesa>(`/tables/${id}/reiniciar-codigo`)).data,
+}

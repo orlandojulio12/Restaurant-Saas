@@ -1,9 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { api } from '../../api/client'
+import { api, interpretarError } from '../../api/client'
+import { gestionAjustes, gestionSala } from '../../api/gestion'
 import type { Mesa } from '../../api/tipos'
-import { dinero, ESTADOS, transcurrido } from '../../lib/formato'
+import { AvisoError } from '../../components/ui'
+import { useAvisoSonoro } from '../../lib/avisoSonoro'
+import { dinero, minutosDesde, transcurrido } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
+import { useCanalMesas } from './useCanalMesas'
 
 /**
  * Plano de mesas.
@@ -14,8 +19,16 @@ import { useSesion } from '../auth/SesionContext'
  * demasiado rato se marcan solas.
  */
 export default function Mesas() {
-  const { sesion } = useSesion()
+  const { sesion, puede } = useSesion()
   const moneda = sesion?.restaurante.currency ?? 'COP'
+  const clienteQuery = useQueryClient()
+  const sonar = useAvisoSonoro()
+
+  const { data: ajustes } = useQuery({ queryKey: ['ajustes'], queryFn: gestionAjustes.leer })
+
+  useCanalMesas(sesion?.restaurante.id, () => {
+    if (ajustes?.settings.notify_sound ?? true) sonar()
+  })
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['mesas'],
@@ -23,6 +36,19 @@ export default function Mesas() {
     // Se refresca sola: la mesa la puede ocupar otro mesero desde su móvil.
     refetchInterval: 20_000,
   })
+
+  const refrescar = () => clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
+  const atender = useMutation({ mutationFn: gestionSala.atender, onSettled: refrescar })
+  const reiniciar = useMutation({ mutationFn: gestionSala.reiniciarCodigo, onSettled: refrescar })
+  const fallo = atender.error ?? reiniciar.error
+
+  // La consulta no repinta si nada cambió, y los minutos del aviso se quedarían
+  // parados entre un evento y otro.
+  const [, setTic] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setTic((t) => t + 1), 30_000)
+    return () => clearInterval(id)
+  }, [])
 
   if (isLoading) return <Cargando />
   if (isError) return <Fallo onReintentar={refetch} />
@@ -50,6 +76,12 @@ export default function Mesas() {
         </Link>
       </header>
 
+      {fallo && (
+        <div className="mb-4">
+          <AvisoError mensaje={interpretarError(fallo).mensaje} />
+        </div>
+      )}
+
       {mesas.length === 0 && (
         <Vacio
           titulo="Todavía no hay mesas"
@@ -69,7 +101,31 @@ export default function Mesas() {
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {deLaZona.map((mesa) => (
               <li key={mesa.id}>
-                <TarjetaMesa mesa={mesa} moneda={moneda} />
+                <TarjetaMesa
+                  mesa={mesa}
+                  moneda={moneda}
+                  onAtender={() => {
+                    reiniciar.reset()
+                    atender.mutate(mesa.id)
+                  }}
+                  atendiendo={atender.isPending && atender.variables === mesa.id}
+                  // La caja ve el código pero no lo reinicia: el backend le daría 403.
+                  onReiniciar={
+                    puede(['admin', 'waiter'])
+                      ? () => {
+                          if (
+                            confirm(
+                              `¿Reiniciar el código de la mesa ${mesa.number}? El actual deja de servir.`,
+                            )
+                          ) {
+                            atender.reset()
+                            reiniciar.mutate(mesa.id)
+                          }
+                        }
+                      : undefined
+                  }
+                  reiniciando={reiniciar.isPending && reiniciar.variables === mesa.id}
+                />
               </li>
             ))}
           </ul>
@@ -79,7 +135,22 @@ export default function Mesas() {
   )
 }
 
-function TarjetaMesa({ mesa, moneda }: { mesa: Mesa; moneda: string }) {
+function TarjetaMesa({
+  mesa,
+  moneda,
+  onAtender,
+  atendiendo,
+  onReiniciar,
+  reiniciando,
+}: {
+  mesa: Mesa
+  moneda: string
+  onAtender: () => void
+  atendiendo: boolean
+  /** Sin él, el rol no puede reiniciar y el botón no sale. */
+  onReiniciar?: () => void
+  reiniciando: boolean
+}) {
   const pedido = mesa.active_order
   const espera = pedido?.elapsed_min ?? null
 
@@ -97,7 +168,12 @@ function TarjetaMesa({ mesa, moneda }: { mesa: Mesa; moneda: string }) {
   // pantalla que espera a que el mesero haga algo.
   const porConfirmar = pedido?.status === 'proposed'
 
-  const borde = porConfirmar
+  // Un aviso del comensal pesa más que cualquier otra señal de la tarjeta.
+  const borde = mesa.call_type === 'bill'
+    ? 'border-urgente ring-2 ring-urgente/30'
+    : mesa.call_type === 'waiter'
+    ? 'border-atencion ring-2 ring-atencion/30'
+    : porConfirmar
     ? 'border-camino ring-2 ring-camino/25'
     : urgente
       ? 'border-urgente ring-2 ring-urgente/20'
@@ -108,68 +184,117 @@ function TarjetaMesa({ mesa, moneda }: { mesa: Mesa; moneda: string }) {
           : 'border-piedra-200'
 
   return (
-    <Link
-      to={pedido ? `/pedidos/${pedido.id}` : `/pedidos/nuevo?mesa=${mesa.id}`}
-      className={`alzado flex min-h-32 flex-col justify-between rounded-2xl border-2
-                  bg-white p-3.5 ${borde}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xl font-bold text-piedra-900">{mesa.number}</span>
-        <EstadoMesa mesa={mesa} />
-      </div>
+    // Los botones van fuera del enlace: un control dentro de otro no es HTML
+    // válido y el toque acabaría abriendo el pedido.
+    <div className={`alzado flex h-full flex-col rounded-2xl border-2 bg-white ${borde}`}>
+      <Link
+        to={pedido ? `/pedidos/${pedido.id}` : `/pedidos/nuevo?mesa=${mesa.id}`}
+        className="flex min-h-32 flex-1 flex-col justify-between rounded-2xl p-3.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className="text-xl font-bold text-piedra-900">{mesa.number}</span>
+          <EstadoMesa mesa={mesa} />
+        </div>
 
-      {pedido ? (
-        <div className="mt-2">
-          <p className="cifras text-sm font-semibold text-piedra-800">
-            {dinero(totalMesa, moneda)}
-          </p>
-          {porConfirmar && (
-            <p className="mt-0.5 text-xs font-semibold text-camino">
-              El cliente ya pidió · confirma
+        {pedido ? (
+          <div className="mt-2">
+            <p className="cifras text-sm font-semibold text-piedra-800">
+              {dinero(totalMesa, moneda)}
             </p>
-          )}
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-piedra-500">
-            {cuantos > 1 ? (
-              <span className="cifras font-semibold text-piedra-700">{cuantos} pedidos</span>
-            ) : (
-              <span className="cifras">{pedido.items_count} art.</span>
+            {porConfirmar && (
+              <p className="mt-0.5 text-xs font-semibold text-camino">
+                El cliente ya pidió · confirma
+              </p>
             )}
-            <span aria-hidden>·</span>
-            <span
-              className={`cifras font-semibold ${
-                urgente
-                  ? 'text-urgente'
-                  : lenta
-                    ? 'text-atencion'
-                    : ''
-              }`}
-            >
-              {transcurrido(espera)}
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-piedra-500">
+              {cuantos > 1 ? (
+                <span className="cifras font-semibold text-piedra-700">{cuantos} pedidos</span>
+              ) : (
+                <span className="cifras">{pedido.items_count} art.</span>
+              )}
+              <span aria-hidden>·</span>
+              <span
+                className={`cifras font-semibold ${
+                  urgente
+                    ? 'text-urgente'
+                    : lenta
+                      ? 'text-atencion'
+                      : ''
+                }`}
+              >
+                {transcurrido(espera)}
+              </span>
+            </p>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-piedra-500">
+            {mesa.capacity} puestos · toca para pedir
+          </p>
+        )}
+      </Link>
+
+      {mesa.call_type && (
+        <div className="border-t border-piedra-200 px-3.5 py-2.5">
+          <p className="mb-1.5 text-xs text-piedra-600">
+            Hace{' '}
+            <span className="cifras font-semibold">
+              {transcurrido(minutosDesde(mesa.called_at))}
             </span>
           </p>
+          <button
+            onClick={onAtender}
+            disabled={atendiendo}
+            className="min-h-11 w-full rounded-xl bg-piedra-900 px-3 text-sm font-semibold
+                       text-white transition hover:bg-piedra-800 disabled:opacity-40"
+          >
+            Atendido
+          </button>
         </div>
-      ) : (
-        <p className="mt-2 text-xs text-piedra-500">
-          {mesa.capacity} puestos · toca para pedir
-        </p>
       )}
-    </Link>
+
+      {mesa.session_code && (
+        <div className="border-t border-piedra-200 px-3.5 py-1.5">
+          <p className="py-1 text-xs text-piedra-600">
+            Código{' '}
+            <span className="cifras text-base font-bold tracking-widest text-piedra-900">
+              {mesa.session_code}
+            </span>
+          </p>
+          {onReiniciar && (
+            <button
+              onClick={onReiniciar}
+              disabled={reiniciando}
+              className="min-h-11 w-full rounded-xl border border-piedra-300 px-2 text-xs
+                         font-semibold text-piedra-700 transition hover:bg-piedra-100
+                         disabled:opacity-40"
+            >
+              Reiniciar código
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
 function EstadoMesa({ mesa }: { mesa: Mesa }) {
-  // El estado del pedido manda sobre el de la mesa: al mesero le dice más
-  // "listo para llevar" que "ocupada".
-  if (mesa.active_order) {
-    const e = ESTADOS[mesa.active_order.status]
+  // Gana lo más urgente: primero lo que el comensal está reclamando, después lo
+  // que espera confirmación, y solo al final cómo está la mesa.
+  const senal =
+    mesa.call_type === 'bill'
+      ? { texto: 'Quiere pagar', clase: 'bg-urgente text-white' }
+      : mesa.call_type === 'waiter'
+        ? { texto: 'Llama', clase: 'bg-atencion text-white' }
+        : mesa.active_order?.status === 'proposed'
+          ? { texto: 'Pide', clase: 'bg-camino-suave text-camino' }
+          : mesa.active_order
+            ? { texto: 'Espera', clase: 'bg-pendiente-suave text-pendiente' }
+            : null
 
+  if (senal) {
     return (
-      <span
-        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]
-                    font-semibold ${e.clase}`}
-      >
-        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${e.punto}`} />
-        {e.etiqueta}
+      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${senal.clase}`}>
+        {senal.texto}
       </span>
     )
   }
