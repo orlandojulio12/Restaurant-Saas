@@ -228,7 +228,8 @@ export default function MenuPublico() {
   const [codigo, setCodigo] = useRecordado<string | null>(`codigo:${slug}:${codigoMesa}`, null)
 
   const [configurando, setConfigurando] = useState<ProductoPub | null>(null)
-  const [hoja, setHoja] = useState<'carrito' | 'comanda' | null>(null)
+  // 'codigo' es la puerta a la que lleva "Enviar": al pasarla se vuelve al carrito.
+  const [hoja, setHoja] = useState<'carrito' | 'comanda' | 'codigo' | null>(null)
   const [notaGeneral, setNotaGeneral] = useState('')
   const [tipo, setTipo] = useState<TipoPedidoQr>('dine_in')
   const [reciente, setReciente] = useState<number | null>(null)
@@ -251,11 +252,6 @@ export default function MenuPublico() {
     requerido: pideCodigo,
     codigo,
     setCodigo,
-    // Las hojas enseñan la cuenta de una sesión que ya no es la suya.
-    alPerder: () => {
-      setHoja(null)
-      setConfigurando(null)
-    },
   })
 
   // La cuenta de la mesa se refresca sola: mientras miras la carta, alguien
@@ -290,9 +286,7 @@ export default function MenuPublico() {
     () => (data?.categories ?? []).filter((c) => c.products.length > 0),
     [data],
   )
-  // Sin carta pintada (esperando el código) no hay secciones que medir: la
-  // página corta daría por vista la última.
-  const clavesSecciones = sesion.falta ? '' : conPlatos.map((c) => c.id).join(',')
+  const clavesSecciones = conPlatos.map((c) => c.id).join(',')
   const [seccionActiva, setSeccionActiva] = useSeccionVisible(clavesSecciones)
 
   const enviar = useMutation({
@@ -324,7 +318,9 @@ export default function MenuPublico() {
       cliente.invalidateQueries({ queryKey: ['estado-mesa', slug, codigoMesa] })
     },
     onError: (error) => {
-      if (falloDeMesa(error).tipo === 'codigo') sesion.rechazar(codigo)
+      if (falloDeMesa(error).tipo !== 'codigo') return
+      sesion.rechazar(codigo)
+      setHoja('codigo')
     },
   })
 
@@ -372,25 +368,6 @@ export default function MenuPublico() {
 
   const { restaurant } = data
 
-  if (sesion.falta) {
-    if (!sesion.apertura.isError) return <Cargando />
-
-    return (
-      <CodigoMesa
-        slug={slug}
-        codigoMesa={codigoMesa}
-        restaurante={restaurant}
-        mesa={data.table?.number ?? ''}
-        falloAlAbrir={sesion.apertura.error}
-        onEntrar={(bueno, estado) => {
-          cliente.setQueryData(['estado-mesa', slug, codigoMesa, bueno], estado)
-          enviar.reset()
-          setCodigo(bueno)
-        }}
-        onReabrir={sesion.reabrir}
-      />
-    )
-  }
   // Sin mesa reconocida no se puede pedir: el pedido no sabría a dónde ir. La
   // carta se deja ver igualmente, que para eso también sirve.
   const sinMesa = !data.table
@@ -484,7 +461,13 @@ export default function MenuPublico() {
           rondas={rondas.length}
           totalMesa={mesa?.total ?? 0}
           moneda={moneda}
-          hayMesa={Boolean(mesa)}
+          hayMesa={Boolean(mesa) || sesion.falta}
+          sinCuenta={sesion.falta}
+          rotulo={
+            sesion.cerrada
+              ? 'La cuenta de esta mesa se cerró'
+              : 'Llamar al mesero o pedir la cuenta'
+          }
           onCarrito={() => setHoja('carrito')}
           onComanda={() => setHoja('comanda')}
         />
@@ -499,7 +482,7 @@ export default function MenuPublico() {
         />
       )}
 
-      {hoja === 'carrito' && (
+      {(hoja === 'carrito' || (hoja === 'codigo' && !sesion.falta)) && (
         <HojaCarrito
           carrito={carrito}
           moneda={moneda}
@@ -513,7 +496,8 @@ export default function MenuPublico() {
           mesa={data.table?.number ?? ''}
           enviando={enviar.isPending}
           error={
-            enviar.isError
+            // Un código rechazado no es un error del carrito: lo cuenta la puerta.
+            enviar.isError && falloDeMesa(enviar.error).tipo !== 'codigo'
               ? textoDeFallo(
                   falloDeMesa(enviar.error),
                   'No pudimos enviar el pedido. Inténtalo otra vez.',
@@ -528,11 +512,32 @@ export default function MenuPublico() {
                 : previo.map((l) => (l.clave === clave ? { ...l, cantidad } : l)),
             )
           }
-          onEnviar={() => enviar.mutate()}
+          onEnviar={() => (sesion.falta ? setHoja('codigo') : enviar.mutate())}
         />
       )}
 
-      {hoja === 'comanda' && (
+      {sesion.falta && (hoja === 'comanda' || hoja === 'codigo') && (
+        <Hoja
+          titulo={data.table ? `Mesa ${data.table.number}` : 'La cuenta'}
+          onCerrar={() => setHoja(null)}
+          cerrar="Seguir viendo"
+        >
+          <CodigoMesa
+            slug={slug}
+            codigoMesa={codigoMesa}
+            cerrada={sesion.cerrada}
+            falloAlAbrir={sesion.apertura.error}
+            onEntrar={(bueno, estado) => {
+              cliente.setQueryData(['estado-mesa', slug, codigoMesa, bueno], estado)
+              setCodigo(bueno)
+              setHoja(hoja === 'codigo' ? 'carrito' : 'comanda')
+            }}
+            onReabrir={sesion.reabrir}
+          />
+        </Hoja>
+      )}
+
+      {hoja === 'comanda' && !sesion.falta && (
         <HojaComanda
           rondas={rondas}
           comensales={mesa?.diners ?? []}
@@ -820,6 +825,8 @@ function BarraMesa({
   totalMesa,
   moneda,
   hayMesa,
+  sinCuenta,
+  rotulo,
   onCarrito,
   onComanda,
 }: {
@@ -830,6 +837,10 @@ function BarraMesa({
   moneda: string
   /** La mesa responde: hay desde dónde llamar aunque no se haya pedido nada. */
   hayMesa: boolean
+  /** Este móvil aún no está dentro: no hay total que enseñar. */
+  sinCuenta: boolean
+  /** Lo que se ofrece cuando no hay pedidos que contar. */
+  rotulo: string
   onCarrito: () => void
   onComanda: () => void
 }) {
@@ -863,15 +874,17 @@ function BarraMesa({
             </span>
             <span className="text-sm font-medium text-piedra-800">
               {rondas === 0
-                ? 'Llamar al mesero o pedir la cuenta'
+                ? rotulo
                 : rondas === 1
                   ? '1 pedido'
                   : `${rondas} pedidos`}
             </span>
           </span>
-          <span className="cifras text-lg font-bold text-piedra-900">
-            {dinero(totalMesa, moneda)}
-          </span>
+          {!sinCuenta && (
+            <span className="cifras text-lg font-bold text-piedra-900">
+              {dinero(totalMesa, moneda)}
+            </span>
+          )}
         </button>
       </div>
     )
@@ -892,7 +905,7 @@ function BarraMesa({
               <span className="text-piedra-400">· ver</span>
             </>
           ) : (
-            'Llamar al mesero o pedir la cuenta'
+            rotulo
           )}
         </button>
       )}

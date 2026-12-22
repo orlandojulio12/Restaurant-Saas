@@ -1,30 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { variablesDeMarca } from '../../lib/paleta'
 import { falloDeMesa, publico, textoDeFallo } from './clientePublico'
 
 const CIFRAS = 4
 const VACIO = Array<string>(CIFRAS).fill('')
 
 /**
- * Lo que ve quien llega a una mesa que ya abrió otro: cuatro casillas.
+ * Lo que sale en lugar de la cuenta de la mesa mientras este móvil no está
+ * dentro. La carta no lo necesita: se ojea sin código.
  *
- * También sale cuando no se pudo abrir por otra causa (sin señal, demasiadas
- * peticiones), y entonces lo dice en vez de culpar a una mesa abierta.
+ * Tres casos: la cuenta se cerró (se vuelve a abrir solo con un toque), otro ya
+ * abrió la mesa (cuatro casillas) o no se pudo abrir (se dice, en vez de culpar
+ * a una mesa abierta).
  */
 export default function CodigoMesa({
   slug,
   codigoMesa,
-  restaurante,
-  mesa,
+  cerrada,
   falloAlAbrir,
   onEntrar,
   onReabrir,
 }: {
   slug: string | undefined
   codigoMesa: string
-  restaurante: { name: string; brand_color: string | null }
-  mesa: string
+  /** El código que tenía este móvil dejó de valer. */
+  cerrada: boolean
+  /** Null mientras la apertura está en curso. */
   falloAlAbrir: unknown
   /** El código ya comprobado, con el estado de la mesa que devolvió. */
   onEntrar: (codigo: string, estado: unknown) => void
@@ -78,104 +79,134 @@ export default function CodigoMesa({
     if (completo.length === CIFRAS && !comprobar.isPending) comprobar.mutate(completo)
   }
 
-  const abierta = falloDeMesa(falloAlAbrir).tipo === 'abierta'
-
-  return (
-    <div style={variablesDeMarca(restaurante.brand_color)} className="min-h-dvh bg-piedra-50">
-      <header
-        className="px-5 py-6 text-center"
-        style={{
-          background: 'var(--marca-pura, var(--color-marca-700))',
-          color: 'var(--tinta-marca, #ffffff)',
-        }}
+  if (cerrada) {
+    return (
+      <Panel
+        titulo="La cuenta de esta mesa se cerró"
+        texto="Si vais a pedir algo más, abre la mesa de nuevo."
       >
-        <p className="text-lg font-bold">{restaurante.name}</p>
-        <p className="text-sm font-medium">Mesa {mesa}</p>
-      </header>
-
-      <main className="mx-auto max-w-sm px-5 py-8 text-center">
-        <h1 className="text-xl font-bold text-piedra-900">
-          {abierta ? 'Esta mesa ya está abierta' : 'No pudimos abrir la mesa'}
-        </h1>
-        <p className="mt-2 text-piedra-600">
-          {abierta
-            ? 'Escribe el código de 4 cifras. Lo tiene quien abrió la mesa, o el mesero.'
-            : 'Revisa la conexión y vuelve a intentarlo. Si ya tienes el código, escríbelo.'}
-        </p>
-
-        <form
-          className="mt-6"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const completo = cifras.join('')
-            if (completo.length === CIFRAS && !comprobar.isPending) comprobar.mutate(completo)
-          }}
-        >
-          <div className="flex justify-center gap-3">
-            {cifras.map((cifra, i) => (
-              <input
-                key={i}
-                ref={(nodo) => {
-                  casillas.current[i] = nodo
-                }}
-                value={cifra}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="off"
-                autoFocus={i === 0}
-                disabled={bloqueado}
-                readOnly={comprobar.isPending}
-                aria-label={`Cifra ${i + 1} del código`}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => escribir(i, e.target.value)}
-                onPaste={(e) => {
-                  e.preventDefault()
-                  escribir(i, e.clipboardData.getData('text'))
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Backspace' && !cifra && i > 0) {
-                    e.preventDefault()
-                    escribir(i - 1, '')
-                    casillas.current[i - 1]?.focus()
-                  }
-                }}
-                className="cifras h-16 w-14 rounded-xl border border-piedra-300 bg-white text-center text-3xl
-                           font-bold text-piedra-900 focus:border-marca-600 focus:outline-none
-                           focus:ring-2 focus:ring-marca-600 disabled:opacity-40"
-              />
-            ))}
-          </div>
-
-          {fallo && (
-            <p
-              role="alert"
-              className="mt-4 rounded-lg bg-cancelado-suave px-3 py-2 text-sm text-cancelado"
-            >
-              {textoDeFallo(fallo, 'No pudimos comprobar el código. Inténtalo otra vez.')}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={bloqueado || comprobar.isPending || cifras.join('').length < CIFRAS}
-            className="mt-5 min-h-13 w-full rounded-xl font-semibold disabled:opacity-40"
-            style={{
-              background: 'var(--marca-pura, var(--color-marca-700))',
-              color: 'var(--tinta-marca, #ffffff)',
-            }}
-          >
-            {comprobar.isPending ? 'Comprobando…' : 'Entrar a la mesa'}
-          </button>
-        </form>
-
         <button
           type="button"
           onClick={onReabrir}
-          className="mt-3 min-h-11 px-3 text-sm font-medium text-piedra-600 underline"
+          className="mt-6 min-h-13 w-full rounded-xl font-semibold"
+          style={{
+            background: 'var(--marca-pura, var(--color-marca-700))',
+            color: 'var(--tinta-marca, #ffffff)',
+          }}
         >
-          {abierta ? '¿La mesa está libre? Volver a intentar' : 'Volver a intentar'}
+          Abrir la mesa de nuevo
         </button>
-      </main>
+      </Panel>
+    )
+  }
+
+  if (!falloAlAbrir) {
+    return <Panel titulo="Abriendo la mesa…" texto="Un momento." />
+  }
+
+  const abierta = falloDeMesa(falloAlAbrir).tipo === 'abierta'
+
+  return (
+    <Panel
+      titulo={abierta ? 'Esta mesa ya está abierta' : 'No pudimos abrir la mesa'}
+      texto={
+        abierta
+          ? 'Escribe el código de 4 cifras. Lo tiene quien abrió la mesa, o el mesero.'
+          : 'Revisa la conexión y vuelve a intentarlo. Si ya tienes el código, escríbelo.'
+      }
+    >
+      <form
+        className="mt-6"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const completo = cifras.join('')
+          if (completo.length === CIFRAS && !comprobar.isPending) comprobar.mutate(completo)
+        }}
+      >
+        <div className="flex justify-center gap-3">
+          {cifras.map((cifra, i) => (
+            <input
+              key={i}
+              ref={(nodo) => {
+                casillas.current[i] = nodo
+              }}
+              value={cifra}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete="off"
+              autoFocus={i === 0}
+              disabled={bloqueado}
+              readOnly={comprobar.isPending}
+              aria-label={`Cifra ${i + 1} del código`}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => escribir(i, e.target.value)}
+              onPaste={(e) => {
+                e.preventDefault()
+                escribir(i, e.clipboardData.getData('text'))
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Backspace' && !cifra && i > 0) {
+                  e.preventDefault()
+                  escribir(i - 1, '')
+                  casillas.current[i - 1]?.focus()
+                }
+              }}
+              className="cifras h-16 w-14 rounded-xl border border-piedra-300 bg-white text-center text-3xl
+                         font-bold text-piedra-900 focus:border-marca-600 focus:outline-none
+                         focus:ring-2 focus:ring-marca-600 disabled:opacity-40"
+            />
+          ))}
+        </div>
+
+        {fallo && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg bg-cancelado-suave px-3 py-2 text-sm text-cancelado"
+          >
+            {textoDeFallo(fallo, 'No pudimos comprobar el código. Inténtalo otra vez.')}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={bloqueado || comprobar.isPending || cifras.join('').length < CIFRAS}
+          className="mt-5 min-h-13 w-full rounded-xl font-semibold disabled:opacity-40"
+          style={{
+            background: 'var(--marca-pura, var(--color-marca-700))',
+            color: 'var(--tinta-marca, #ffffff)',
+          }}
+        >
+          {comprobar.isPending ? 'Comprobando…' : 'Entrar a la mesa'}
+        </button>
+      </form>
+
+      <button
+        type="button"
+        onClick={onReabrir}
+        className="mt-3 min-h-11 px-3 text-sm font-medium text-piedra-600 underline"
+      >
+        {abierta ? '¿La mesa está libre? Volver a intentar' : 'Volver a intentar'}
+      </button>
+    </Panel>
+  )
+}
+
+function Panel({
+  titulo,
+  texto,
+  children,
+}: {
+  titulo: string
+  texto: string
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="flex-1 overflow-y-auto px-5 py-8">
+      <div className="mx-auto max-w-sm text-center">
+        <h3 className="text-xl font-bold text-piedra-900">{titulo}</h3>
+        <p className="mt-2 text-piedra-600">{texto}</p>
+        {children}
+      </div>
     </div>
   )
 }

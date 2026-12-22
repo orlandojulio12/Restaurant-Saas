@@ -7,7 +7,10 @@ import { publico } from './clientePublico'
  * escriben.
  *
  * El código guardado lo pone el llamador (`useRecordado`), así que recargar no
- * lo vuelve a pedir.
+ * lo vuelve a pedir. Tiene tres valores: `null` (móvil recién llegado, se abre
+ * solo), el código, o `''` (el que tenía dejó de valer). Con `''` no se abre
+ * nada sin un toque: quien acaba de pagar y sigue con la carta en la mano
+ * volvería a ocupar la mesa sin querer, incluso después de recargar.
  */
 export function useCodigoMesa({
   slug,
@@ -15,7 +18,6 @@ export function useCodigoMesa({
   requerido,
   codigo,
   setCodigo,
-  alPerder,
 }: {
   slug: string | undefined
   codigoMesa: string
@@ -23,7 +25,6 @@ export function useCodigoMesa({
   requerido: boolean
   codigo: string | null
   setCodigo: React.Dispatch<React.SetStateAction<string | null>>
-  alPerder: () => void
 }) {
   const cliente = useQueryClient()
   const claveAbrir = ['abrir-mesa', slug, codigoMesa]
@@ -37,15 +38,16 @@ export function useCodigoMesa({
       if (data.code) setCodigo(data.code)
       return data
     },
-    enabled: requerido && !codigo,
+    enabled: requerido && codigo === null,
     retry: false,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
 
-  /** Volver a probar a abrir: la mesa pudo quedarse libre. */
+  /** Abrir porque el comensal lo pide: la mesa pudo quedarse libre. */
   function reabrir() {
+    setCodigo(null)
     void cliente.resetQueries({ queryKey: claveAbrir })
   }
 
@@ -54,16 +56,19 @@ export function useCodigoMesa({
    * gastaría los intentos del grupo que está sentado ahora.
    */
   function rechazar(usado: string | null) {
-    reabrir()
-    // Una respuesta rezagada no debe llevarse el código que ya lo sustituyó.
-    setCodigo((actual) => (actual === usado ? null : actual))
+    if (usado) {
+      // Fuera el resultado de la apertura anterior. No relanza nada: con un
+      // código guardado la consulta está apagada.
+      void cliente.resetQueries({ queryKey: claveAbrir })
+      // Una respuesta rezagada no debe llevarse el código que ya lo sustituyó.
+      setCodigo((actual) => (actual === usado ? '' : actual))
+    }
     // Por si el restaurante acaba de activar el ajuste con la carta abierta.
     void cliente.invalidateQueries({ queryKey: ['menu-publico', slug] })
-    alPerder()
   }
 
   // `code: null` es que el ajuste se apagó después de cargar la carta.
   const falta = requerido && !codigo && apertura.data?.code !== null
 
-  return { falta, apertura, reabrir, rechazar }
+  return { falta, cerrada: falta && codigo === '', apertura, reabrir, rechazar }
 }
