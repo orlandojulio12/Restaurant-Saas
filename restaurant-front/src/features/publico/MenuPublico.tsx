@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useSearchParams } from 'react-router-dom'
-import axios from 'axios'
 import FotoProducto from '../../components/FotoProducto'
 import { dinero } from '../../lib/formato'
 import { variablesDeMarca } from '../../lib/paleta'
 import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
+import { BotonesAviso, CodigoCompartir } from './AvisosMesa'
+import { falloDeMesa, publico, textoDeFallo } from './clientePublico'
+import CodigoMesa from './CodigoMesa'
+import { useCodigoMesa } from './useCodigoMesa'
 
 /**
  * La carta del QR.
@@ -30,10 +33,6 @@ import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
  * marca configurada cae en la paleta por defecto, que es lo correcto mientras
  * no hayan subido nada.
  */
-
-// Cliente propio, sin el interceptor que redirige al login: aquí no hay sesión
-// que expirar y un 401 no debe sacar a nadie a ninguna parte.
-const publico = axios.create({ baseURL: '/api', headers: { Accept: 'application/json' } })
 
 /** Cada cuánto se vuelve a mirar lo que lleva pedido la mesa. */
 const REFRESCO_MESA = 15_000
@@ -226,6 +225,7 @@ export default function MenuPublico() {
   // de cero.
   const [carrito, setCarrito] = useRecordado<Linea[]>(`carrito:${slug}:${codigoMesa}`, [])
   const [nombre, setNombre] = useRecordado<string>(`comensal:${slug}`, '')
+  const [codigo, setCodigo] = useRecordado<string | null>(`codigo:${slug}:${codigoMesa}`, null)
 
   const [configurando, setConfigurando] = useState<ProductoPub | null>(null)
   const [hoja, setHoja] = useState<'carrito' | 'comanda' | null>(null)
@@ -244,18 +244,41 @@ export default function MenuPublico() {
     retry: 1,
   })
 
+  const pideCodigo = Boolean(data?.table && data.table_code_required)
+  const sesion = useCodigoMesa({
+    slug,
+    codigoMesa,
+    requerido: pideCodigo,
+    codigo,
+    setCodigo,
+    // Las hojas enseñan la cuenta de una sesión que ya no es la suya.
+    alPerder: () => {
+      setHoja(null)
+      setConfigurando(null)
+    },
+  })
+
   // La cuenta de la mesa se refresca sola: mientras miras la carta, alguien
   // sentado enfrente puede estar pidiendo.
   const { data: mesa } = useQuery({
-    queryKey: ['estado-mesa', slug, codigoMesa],
-    queryFn: async () =>
-      (await publico.get<EstadoMesaPub>(`/menu/${slug}/mesa/${codigoMesa}`)).data,
-    enabled: Boolean(codigoMesa),
+    queryKey: ['estado-mesa', slug, codigoMesa, codigo],
+    queryFn: async () => {
+      try {
+        const params = codigo ? { code: codigo } : {}
+        return (await publico.get<EstadoMesaPub>(`/menu/${slug}/mesa/${codigoMesa}`, { params }))
+          .data
+      } catch (error) {
+        if (falloDeMesa(error).tipo === 'codigo') sesion.rechazar(codigo)
+        throw error
+      }
+    },
+    enabled: Boolean(data?.table) && !sesion.falta,
     refetchInterval: REFRESCO_MESA,
     // Con la pantalla apagada no hay nadie mirando, y el móvil está en una mesa
     // sin cargador.
     refetchIntervalInBackground: false,
-    retry: 1,
+    // Reintentar un código rechazado o un bloqueo no lleva a nada.
+    retry: (fallos, error) => fallos < 1 && falloDeMesa(error).tipo === 'otro',
   })
 
   const moneda = data?.restaurant.currency ?? 'COP'
@@ -267,7 +290,9 @@ export default function MenuPublico() {
     () => (data?.categories ?? []).filter((c) => c.products.length > 0),
     [data],
   )
-  const clavesSecciones = conPlatos.map((c) => c.id).join(',')
+  // Sin carta pintada (esperando el código) no hay secciones que medir: la
+  // página corta daría por vista la última.
+  const clavesSecciones = sesion.falta ? '' : conPlatos.map((c) => c.id).join(',')
   const [seccionActiva, setSeccionActiva] = useSeccionVisible(clavesSecciones)
 
   const enviar = useMutation({
@@ -275,6 +300,7 @@ export default function MenuPublico() {
       const { data: pedido } = await publico.post('/orders/qr', {
         restaurant_slug: slug,
         qr_code: codigoMesa,
+        code: codigo,
         type: tipo,
         diner_name: nombre.trim() || null,
         notes: notaGeneral || null,
@@ -296,6 +322,9 @@ export default function MenuPublico() {
       // junto a las de los demás y puede seguir pidiendo.
       setHoja('comanda')
       cliente.invalidateQueries({ queryKey: ['estado-mesa', slug, codigoMesa] })
+    },
+    onError: (error) => {
+      if (falloDeMesa(error).tipo === 'codigo') sesion.rechazar(codigo)
     },
   })
 
@@ -342,6 +371,26 @@ export default function MenuPublico() {
   }
 
   const { restaurant } = data
+
+  if (sesion.falta) {
+    if (!sesion.apertura.isError) return <Cargando />
+
+    return (
+      <CodigoMesa
+        slug={slug}
+        codigoMesa={codigoMesa}
+        restaurante={restaurant}
+        mesa={data.table?.number ?? ''}
+        falloAlAbrir={sesion.apertura.error}
+        onEntrar={(bueno, estado) => {
+          cliente.setQueryData(['estado-mesa', slug, codigoMesa, bueno], estado)
+          enviar.reset()
+          setCodigo(bueno)
+        }}
+        onReabrir={sesion.reabrir}
+      />
+    )
+  }
   // Sin mesa reconocida no se puede pedir: el pedido no sabría a dónde ir. La
   // carta se deja ver igualmente, que para eso también sirve.
   const sinMesa = !data.table
@@ -355,6 +404,12 @@ export default function MenuPublico() {
       className="min-h-dvh bg-piedra-50"
     >
       <Portada restaurante={restaurant} mesa={data.table} />
+
+      {pideCodigo && codigo && (
+        <div className="mx-auto max-w-2xl px-5 py-3">
+          <CodigoCompartir codigo={codigo} />
+        </div>
+      )}
 
       {sinMesa && (
         <div className="mx-auto max-w-2xl px-5 pt-5">
@@ -429,6 +484,7 @@ export default function MenuPublico() {
           rondas={rondas.length}
           totalMesa={mesa?.total ?? 0}
           moneda={moneda}
+          hayMesa={Boolean(mesa)}
           onCarrito={() => setHoja('carrito')}
           onComanda={() => setHoja('comanda')}
         />
@@ -456,7 +512,14 @@ export default function MenuPublico() {
           onTipo={setTipo}
           mesa={data.table?.number ?? ''}
           enviando={enviar.isPending}
-          error={enviar.isError ? 'No pudimos enviar el pedido. Inténtalo otra vez.' : null}
+          error={
+            enviar.isError
+              ? textoDeFallo(
+                  falloDeMesa(enviar.error),
+                  'No pudimos enviar el pedido. Inténtalo otra vez.',
+                )
+              : null
+          }
           onCerrar={() => setHoja(null)}
           onCambiarCantidad={(clave, cantidad) =>
             setCarrito((previo) =>
@@ -478,6 +541,24 @@ export default function MenuPublico() {
           moneda={moneda}
           mesa={data.table?.number ?? ''}
           reciente={reciente}
+          avisos={
+            mesa && (
+              <>
+                <BotonesAviso
+                  slug={slug}
+                  codigoMesa={codigoMesa}
+                  codigo={codigo}
+                  aviso={mesa.call_type}
+                  onCodigoRechazado={sesion.rechazar}
+                />
+                {pideCodigo && codigo && (
+                  <div className="mb-3">
+                    <CodigoCompartir codigo={codigo} />
+                  </div>
+                )}
+              </>
+            )
+          }
           onCerrar={() => {
             setHoja(null)
             setReciente(null)
@@ -738,6 +819,7 @@ function BarraMesa({
   rondas,
   totalMesa,
   moneda,
+  hayMesa,
   onCarrito,
   onComanda,
 }: {
@@ -746,6 +828,8 @@ function BarraMesa({
   rondas: number
   totalMesa: number
   moneda: string
+  /** La mesa responde: hay desde dónde llamar aunque no se haya pedido nada. */
+  hayMesa: boolean
   onCarrito: () => void
   onComanda: () => void
 }) {
@@ -762,7 +846,7 @@ function BarraMesa({
     previo.current = rondas
   }, [rondas])
 
-  if (unidades === 0 && rondas === 0) return null
+  if (unidades === 0 && rondas === 0 && !hayMesa) return null
 
   if (unidades === 0) {
     return (
@@ -778,7 +862,11 @@ function BarraMesa({
               {avisa ? 'Alguien más acaba de pedir' : 'Cuenta de la mesa'}
             </span>
             <span className="text-sm font-medium text-piedra-800">
-              {rondas === 1 ? '1 pedido' : `${rondas} pedidos`}
+              {rondas === 0
+                ? 'Llamar al mesero o pedir la cuenta'
+                : rondas === 1
+                  ? '1 pedido'
+                  : `${rondas} pedidos`}
             </span>
           </span>
           <span className="cifras text-lg font-bold text-piedra-900">
@@ -791,15 +879,21 @@ function BarraMesa({
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30">
-      {rondas > 0 && (
+      {(rondas > 0 || hayMesa) && (
         <button
           onClick={onComanda}
           className="flex w-full items-center justify-center gap-2 border-t border-piedra-200
-                     bg-white/95 px-5 py-2 text-xs text-piedra-600 backdrop-blur"
+                     bg-white/95 px-5 py-2 min-h-11 text-xs text-piedra-600 backdrop-blur"
         >
-          La mesa lleva{' '}
-          <span className="cifras font-bold text-piedra-800">{dinero(totalMesa, moneda)}</span>
-          <span className="text-piedra-400">· ver</span>
+          {rondas > 0 ? (
+            <>
+              La mesa lleva{' '}
+              <span className="cifras font-bold text-piedra-800">{dinero(totalMesa, moneda)}</span>
+              <span className="text-piedra-400">· ver</span>
+            </>
+          ) : (
+            'Llamar al mesero o pedir la cuenta'
+          )}
         </button>
       )}
 
@@ -945,6 +1039,7 @@ function HojaComanda({
   moneda,
   mesa,
   reciente,
+  avisos,
   onCerrar,
 }: {
   rondas: RondaMesa[]
@@ -954,6 +1049,7 @@ function HojaComanda({
   moneda: string
   mesa: string
   reciente: number | null
+  avisos: React.ReactNode
   onCerrar: () => void
 }) {
   const [reparto, setReparto] = useState<'suyo' | 'iguales'>('suyo')
@@ -1040,6 +1136,8 @@ function HojaComanda({
           <span className="font-semibold text-piedra-700">Total de la mesa</span>
           <span className="cifras text-2xl font-bold text-piedra-900">{dinero(total, moneda)}</span>
         </div>
+
+        {avisos}
 
         <button
           onClick={onCerrar}
