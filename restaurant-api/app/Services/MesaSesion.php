@@ -95,29 +95,18 @@ class MesaSesion
 
         $vigente = $this->vigente($mesa);
 
-        // Solo cuenta como intento lo que de verdad prueba un código: la carta
-        // consulta la mesa en bucle, y sin escribir nada no se puede bloquear.
-        if ($vigente === null || $code === null || $code === '') {
-            return $this->codigoIncorrecto();
-        }
-
-        // El intento se apunta antes de comparar: mirar primero y contar
-        // después dejaría colar una ráfaga de pruebas en paralelo.
-        $intento = RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS);
-
-        if ($intento > self::INTENTOS) {
-            return $this->bloqueada(RateLimiter::availableIn($clave));
-        }
-
-        if (hash_equals($vigente, $code)) {
-            RateLimiter::clear($clave);
-
+        if ($vigente !== null && $code !== null && hash_equals($vigente, $code)) {
+            // Acertar no limpia el contador: la carta consulta en bucle y eso
+            // regalaría intentos a quien prueba desde fuera. Caducan solos.
             return null;
         }
 
-        // El bloqueo va en su propia clave para que dure entero desde el último
+        // Solo cuenta como intento lo que de verdad prueba un código: la carta
+        // consulta la mesa en bucle, y sin escribir nada no se puede bloquear.
+        // El bloqueo va en su propia clave para que dure entero desde el quinto
         // fallo: la del conteo empezó a correr con el primero.
-        if ($intento === self::INTENTOS) {
+        if ($vigente !== null && $code !== null && $code !== ''
+            && RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS) >= self::INTENTOS) {
             RateLimiter::hit($bloqueo, self::BLOQUEO_SEGUNDOS);
         }
 

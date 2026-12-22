@@ -264,15 +264,19 @@ class CodigoMesaTest extends TestCase
         $this->ver($codigo)->assertOk();
     }
 
-    public function test_acierto_reinicia_los_fallos(): void
+    /**
+     * La carta consulta en bucle con el código bueno: si acertar limpiara el
+     * contador, quien prueba desde fuera recuperaría sus intentos en cada vuelta.
+     */
+    public function test_un_acierto_no_reinicia_los_fallos(): void
     {
         $codigo = $this->abrir()->json('code');
 
         $this->fallar($codigo, 4);
         $this->ver($codigo)->assertOk();
-        $this->fallar($codigo, 4);
+        $this->fallar($codigo, 1);
 
-        $this->ver($codigo)->assertOk();
+        $this->ver($codigo)->assertStatus(429)->assertJsonPath('error', 'codigo_bloqueado');
     }
 
     /** La carta consulta en bucle antes de que nadie escriba nada. */
