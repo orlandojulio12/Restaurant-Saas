@@ -128,12 +128,14 @@ class MenuController extends Controller
      * que ya mandaron las demás. El resultado son limonadas duplicadas y gente
      * preguntándole al mesero si su plato entró.
      *
-     * Se identifica por el código del QR, no por el id de la mesa: quien tiene
-     * el código está sentado ahí. Aun así solo salen líneas, estados y totales
-     * —nunca el teléfono ni el nombre del cliente registrado—, porque el código
-     * está impreso a la vista de cualquiera que pase.
+     * Se identifica por el código del QR, no por el id de la mesa, y además
+     * pide el código de la mesa (salvo que el restaurante lo tenga apagado):
+     * el QR solo no demuestra que haya alguien sentado. Aun así solo salen
+     * líneas, estados y totales —nunca el teléfono ni el nombre del cliente
+     * registrado—, porque el ajuste puede estar apagado y el QR está impreso a
+     * la vista de cualquiera que pase.
      */
-    public function tableState(string $restaurantSlug, string $qrCode): JsonResponse
+    public function tableState(Request $request, string $restaurantSlug, string $qrCode): JsonResponse
     {
         $restaurant = Restaurant::where('slug', $restaurantSlug)
             ->where('is_active', true)
@@ -142,6 +144,13 @@ class MenuController extends Controller
         $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
             ->where('qr_code', $qrCode)
             ->firstOrFail();
+
+        // Un `?code[]=` llegaría como array: eso es lo mismo que no mandar nada.
+        $codigo = $request->query('code');
+
+        if ($error = $this->sesion->verificar($mesa, is_string($codigo) ? $codigo : null)) {
+            return $error;
+        }
 
         // La cuenta abierta de la mesa son sus pedidos activos: al cobrar pasan
         // a 'closed' y desaparecen de aquí solos. No hace falta más sesión.
@@ -154,6 +163,8 @@ class MenuController extends Controller
 
         return response()->json([
             'table'  => ['id' => $mesa->id, 'number' => $mesa->number],
+            // El aviso al mesero que sigue sin atender: 'waiter', 'bill' o null.
+            'call_type' => $mesa->call_type,
             'orders' => $pedidos->values()->map(fn($pedido, $i) => [
                 'id'         => $pedido->id,
                 // Número de ronda dentro de la mesa, que es como lo cuenta el

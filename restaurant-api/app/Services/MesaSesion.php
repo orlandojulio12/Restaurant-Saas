@@ -86,34 +86,42 @@ class MesaSesion
             return null;
         }
 
-        $clave = "codigo-mesa:{$mesa->id}";
+        $clave   = "codigo-mesa:{$mesa->id}";
+        $bloqueo = "codigo-mesa-bloqueo:{$mesa->id}";
 
-        if (RateLimiter::tooManyAttempts($clave, self::INTENTOS)) {
-            return response()->json([
-                'error'       => 'codigo_bloqueado',
-                'message'     => 'Demasiados intentos con el código de la mesa. Espera unos minutos.',
-                'retry_after' => RateLimiter::availableIn($clave),
-            ], 429);
+        if (RateLimiter::tooManyAttempts($bloqueo, 1)) {
+            return $this->bloqueada(RateLimiter::availableIn($bloqueo));
         }
 
         $vigente = $this->vigente($mesa);
 
-        if ($vigente !== null && $code !== null && hash_equals($vigente, $code)) {
+        // Solo cuenta como intento lo que de verdad prueba un código: la carta
+        // consulta la mesa en bucle, y sin escribir nada no se puede bloquear.
+        if ($vigente === null || $code === null || $code === '') {
+            return $this->codigoIncorrecto();
+        }
+
+        // El intento se apunta antes de comparar: mirar primero y contar
+        // después dejaría colar una ráfaga de pruebas en paralelo.
+        $intento = RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS);
+
+        if ($intento > self::INTENTOS) {
+            return $this->bloqueada(RateLimiter::availableIn($clave));
+        }
+
+        if (hash_equals($vigente, $code)) {
             RateLimiter::clear($clave);
 
             return null;
         }
 
-        // Solo cuenta como intento lo que de verdad prueba un código: la carta
-        // consulta la mesa en bucle, y sin escribir nada no se puede bloquear.
-        if ($vigente !== null && $code !== null && $code !== '') {
-            RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS);
+        // El bloqueo va en su propia clave para que dure entero desde el último
+        // fallo: la del conteo empezó a correr con el primero.
+        if ($intento === self::INTENTOS) {
+            RateLimiter::hit($bloqueo, self::BLOQUEO_SEGUNDOS);
         }
 
-        return response()->json([
-            'error'   => 'codigo_mesa',
-            'message' => 'El código de la mesa no es correcto.',
-        ], 403);
+        return $this->codigoIncorrecto();
     }
 
     /** Termina la sesión: el siguiente que escanee abre la mesa de nuevo. */
@@ -125,5 +133,22 @@ class MesaSesion
             'call_type'         => null,
             'called_at'         => null,
         ]);
+    }
+
+    private function codigoIncorrecto(): JsonResponse
+    {
+        return response()->json([
+            'error'   => 'codigo_mesa',
+            'message' => 'El código de la mesa no es correcto.',
+        ], 403);
+    }
+
+    private function bloqueada(int $segundos): JsonResponse
+    {
+        return response()->json([
+            'error'       => 'codigo_bloqueado',
+            'message'     => 'Demasiados intentos con el código de la mesa. Espera unos minutos.',
+            'retry_after' => $segundos,
+        ], 429);
     }
 }

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Order;
 use App\Models\Plan;
+use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantSetting;
 use App\Models\RestaurantTable;
@@ -141,6 +143,191 @@ class CodigoMesaTest extends TestCase
         }
 
         $this->abrir()->assertCreated();
+    }
+
+    public function test_ver_la_cuenta_sin_codigo_da_403(): void
+    {
+        $this->abrir()->assertCreated();
+
+        $this->ver()->assertForbidden()->assertJsonPath('error', 'codigo_mesa');
+    }
+
+    public function test_ver_la_cuenta_con_codigo_malo_da_403(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        $this->ver($this->otroCodigo($codigo))->assertForbidden()->assertJsonPath('error', 'codigo_mesa');
+    }
+
+    public function test_ver_la_cuenta_con_codigo_bueno_da_200(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        $this->ver($codigo)->assertOk()->assertJsonPath('call_type', null);
+    }
+
+    public function test_la_cuenta_dice_si_hay_un_aviso_pendiente(): void
+    {
+        $codigo = $this->abrir()->json('code');
+        $this->mesa->update(['call_type' => 'bill', 'called_at' => now()]);
+
+        $this->ver($codigo)->assertOk()->assertJsonPath('call_type', 'bill');
+    }
+
+    /** Un `?code[]=` no puede tumbar la consulta con un 500. */
+    public function test_un_codigo_que_no_es_texto_da_403(): void
+    {
+        $this->abrir()->assertCreated();
+
+        $this->getJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}?code[]=1234")->assertForbidden();
+    }
+
+    public function test_pedir_sin_codigo_da_403_y_no_crea_pedido(): void
+    {
+        $this->abrir()->assertCreated();
+
+        $this->pedir()->assertForbidden()->assertJsonPath('error', 'codigo_mesa');
+
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    /** Con la mesa sin abrir no hay código que valga: el front la abre primero. */
+    public function test_pedir_con_la_mesa_sin_abrir_da_403(): void
+    {
+        $this->pedir('0000')->assertForbidden()->assertJsonPath('error', 'codigo_mesa');
+
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    /** El id de la mesa es secuencial: por ahí tampoco se salta el código. */
+    public function test_pedir_por_table_id_tambien_exige_codigo(): void
+    {
+        $this->abrir()->assertCreated();
+
+        $this->pedir(null, ['qr_code' => null, 'table_id' => $this->mesa->id])->assertForbidden();
+
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_pedir_con_codigo_bueno_crea_el_pedido(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        $this->pedir($codigo)->assertCreated();
+
+        $this->assertDatabaseCount('orders', 1);
+    }
+
+    public function test_codigo_de_otra_mesa_no_sirve(): void
+    {
+        $otra = RestaurantTable::create([
+            'restaurant_id' => $this->restaurant->id, 'number' => '6', 'capacity' => 4,
+            'qr_code' => Str::uuid()->toString(), 'status' => 'available',
+        ]);
+
+        $this->mesa->update(['session_code' => '1111', 'session_opened_at' => now()]);
+        $otra->update(['session_code' => '2222', 'session_opened_at' => now()]);
+
+        $this->ver('2222')->assertForbidden();
+        $this->pedir('2222')->assertForbidden();
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_cinco_fallos_bloquean_la_mesa(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        $this->fallar($codigo, 5);
+
+        $respuesta = $this->ver($codigo)->assertStatus(429)->assertJsonPath('error', 'codigo_bloqueado');
+        $this->assertGreaterThan(0, $respuesta->json('retry_after'));
+
+        $this->pedir($codigo)->assertStatus(429);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    /** El bloqueo cuenta desde el quinto fallo, no desde el primero. */
+    public function test_el_bloqueo_dura_cinco_minutos_desde_el_quinto_fallo(): void
+    {
+        $this->freezeTime();
+        $codigo = $this->abrir()->json('code');
+
+        $this->fallar($codigo, 4);
+        $this->travel(4)->minutes();
+        $this->fallar($codigo, 1);
+        $this->travel(2)->minutes();
+
+        $this->ver($codigo)->assertStatus(429)->assertJsonPath('retry_after', 180);
+
+        $this->travel(4)->minutes();
+
+        $this->ver($codigo)->assertOk();
+    }
+
+    public function test_acierto_reinicia_los_fallos(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        $this->fallar($codigo, 4);
+        $this->ver($codigo)->assertOk();
+        $this->fallar($codigo, 4);
+
+        $this->ver($codigo)->assertOk();
+    }
+
+    /** La carta consulta en bucle antes de que nadie escriba nada. */
+    public function test_consultar_sin_codigo_no_gasta_intentos(): void
+    {
+        $codigo = $this->abrir()->json('code');
+
+        for ($i = 0; $i < 8; $i++) {
+            $this->ver()->assertForbidden();
+        }
+
+        $this->ver($codigo)->assertOk();
+    }
+
+    public function test_con_el_ajuste_apagado_no_se_pide_codigo(): void
+    {
+        $this->apagarCodigo();
+
+        $this->pedir()->assertCreated();
+        $this->ver()->assertOk();
+    }
+
+    private function ver(?string $codigo = null): TestResponse
+    {
+        $consulta = $codigo === null ? '' : "?code={$codigo}";
+
+        return $this->getJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}{$consulta}");
+    }
+
+    private function pedir(?string $codigo = null, array $extra = []): TestResponse
+    {
+        $categoria = Category::create(['restaurant_id' => $this->restaurant->id, 'name' => 'Platos']);
+        $producto  = Product::create([
+            'restaurant_id' => $this->restaurant->id, 'category_id' => $categoria->id,
+            'name' => 'Bandeja', 'price' => 25000,
+        ]);
+
+        return $this->postJson('/api/orders/qr', array_merge([
+            'restaurant_slug' => 'el-rincon',
+            'qr_code'         => $this->mesa->qr_code,
+            'code'            => $codigo,
+            'items'           => [['product_id' => $producto->id, 'quantity' => 1]],
+        ], $extra));
+    }
+
+    private function otroCodigo(string $codigo): string
+    {
+        return $codigo === '0000' ? '0001' : '0000';
+    }
+
+    private function fallar(string $codigo, int $veces): void
+    {
+        for ($i = 0; $i < $veces; $i++) {
+            $this->ver($this->otroCodigo($codigo))->assertForbidden();
+        }
     }
 
     private function abrir(): TestResponse

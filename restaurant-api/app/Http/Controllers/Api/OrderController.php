@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantSetting;
 use App\Models\RestaurantTable;
+use App\Services\MesaSesion;
 use App\Services\OrderService;
 use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,7 @@ class OrderController extends Controller
     public function __construct(
         private readonly OrderService $orders,
         private readonly PlanService $plans,
+        private readonly MesaSesion $sesion,
     ) {}
 
     // Transiciones de estado válidas
@@ -196,6 +198,8 @@ class OrderController extends Controller
             // es secuencial y cambiarlo en la URL dejaría pedir a cuenta ajena.
             'qr_code'               => ['required_without:table_id', 'nullable', 'string'],
             'table_id'              => ['required_without:qr_code', 'nullable', 'integer'],
+            // El código de 4 cifras de la mesa abierta.
+            'code'                  => ['nullable', 'string'],
             // Para la mesa o para llevar. El comensal no puede abrir un
             // domicilio ni un pedido de barra desde aquí.
             'type'                  => ['nullable', 'in:' . implode(',', Order::TIPOS_QR)],
@@ -227,6 +231,12 @@ class OrderController extends Controller
 
         if (!$mesa) {
             return response()->json(['message' => 'La mesa no pertenece a este restaurante.'], 422);
+        }
+
+        // Antes que cualquier otra cosa: sin el código no se llega a saber ni
+        // qué productos existen ni si queda cupo de pedidos.
+        if ($error = $this->sesion->verificar($mesa, $data['code'] ?? null)) {
+            return $error;
         }
 
         // La mesa se conserva incluso en lo que se llevan: es la misma cuenta
