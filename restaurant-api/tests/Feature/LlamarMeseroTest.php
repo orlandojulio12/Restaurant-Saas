@@ -330,13 +330,24 @@ class LlamarMeseroTest extends TestCase
         $this->assertNotNull($this->mesa->fresh()->session_code);
     }
 
-    public function test_cancelar_el_ultimo_pedido_cierra_la_mesa(): void
+    /** Solo cobrar cierra la mesa: que el mesero anule algo no echa a nadie. */
+    public function test_cancelar_el_ultimo_pedido_conserva_codigo_y_aviso(): void
     {
         $pedido = $this->mesaConAviso(1)[0];
 
         $this->patchJson("/api/orders/{$pedido->id}/status", ['status' => 'cancelled'])->assertOk();
 
-        $this->assertMesaCerrada();
+        $this->assertMesaSigueAbierta();
+    }
+
+    public function test_rechazar_la_unica_propuesta_conserva_codigo_y_aviso(): void
+    {
+        $pedido = $this->mesaConAviso(1)[0];
+        $pedido->update(['status' => 'proposed']);
+
+        $this->patchJson("/api/orders/{$pedido->id}/status", ['status' => 'cancelled'])->assertOk();
+
+        $this->assertMesaSigueAbierta();
     }
 
     public function test_cancelar_uno_de_dos_pedidos_no_cierra_la_mesa(): void
@@ -359,13 +370,13 @@ class LlamarMeseroTest extends TestCase
         $this->assertMesaCerrada();
     }
 
-    public function test_borrar_el_ultimo_pedido_cierra_la_mesa(): void
+    public function test_borrar_el_ultimo_pedido_conserva_codigo_y_aviso(): void
     {
         $pedido = $this->mesaConAviso(1)[0];
 
         $this->deleteJson("/api/orders/{$pedido->id}")->assertNoContent();
 
-        $this->assertMesaCerrada();
+        $this->assertMesaSigueAbierta();
     }
 
     /** Ese pedido ya no contaba: el grupo que está ahora no pierde su código. */
@@ -412,6 +423,14 @@ class LlamarMeseroTest extends TestCase
         $this->comoMozo($this->restaurant);
 
         return $creados;
+    }
+
+    private function assertMesaSigueAbierta(): void
+    {
+        $mesa = $this->mesa->fresh();
+        $this->assertNotNull($mesa->session_code);
+        $this->assertSame('bill', $mesa->call_type);
+        $this->assertNotNull($mesa->called_at);
     }
 
     private function assertMesaCerrada(): void

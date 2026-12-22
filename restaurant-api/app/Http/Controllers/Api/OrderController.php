@@ -137,15 +137,7 @@ class OrderController extends Controller
     public function destroy(Request $request, Order $order): JsonResponse
     {
         $this->authorizeRestaurant($request, $order);
-        // Borrar uno que ya no contaba no puede cerrarle la sesión a quien esté
-        // ahora en la mesa.
-        $estabaActivo = in_array($order->status, Order::ACTIVOS, true);
-
         $order->update(['status' => 'cancelled']);
-
-        if ($estabaActivo) {
-            $this->sesion->cerrarSiSinPedidos($order->table_id);
-        }
 
         return response()->json(null, 204);
     }
@@ -184,10 +176,6 @@ class OrderController extends Controller
 
             $order->loadMissing('table');
             event(new OrderStatusUpdated($order));
-
-            if ($newStatus === 'cancelled') {
-                $this->sesion->cerrarSiSinPedidos($order->table_id);
-            }
         }
 
         $order->load(['items.additionals', 'table', 'customer', 'user']);

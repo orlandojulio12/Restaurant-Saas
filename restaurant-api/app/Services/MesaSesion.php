@@ -164,8 +164,9 @@ class MesaSesion
     }
 
     /**
-     * Cierra la sesión si a la mesa no le queda ningún pedido activo, sea cual
-     * sea el camino por el que salió el último: cobro, cierre o cancelación.
+     * Cierra la sesión si a la mesa no le queda ningún pedido activo. Solo se
+     * llama al cerrar un pedido (cobrarlo): anular o rechazar no echa a quien
+     * sigue sentado, y de las mesas abandonadas se encarga la caducidad.
      */
     public function cerrarSiSinPedidos(?int $tableId): void
     {
