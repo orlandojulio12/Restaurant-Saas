@@ -131,6 +131,12 @@ class MesaSesion
             // Dos toques a la vez desde dos móviles no pueden emitir dos veces.
             $bloqueada = RestaurantTable::lockForUpdate()->findOrFail($mesa->id);
 
+            // Quien llama sigue sentado: se renueva la sesión para que la
+            // caducidad no se lleve un aviso recién hecho.
+            if ($bloqueada->session_code !== null) {
+                $bloqueada->update(['session_opened_at' => now()]);
+            }
+
             $sinCambio = $bloqueada->call_type === $tipo || $bloqueada->call_type === 'bill';
 
             if (!$sinCambio) {
@@ -153,6 +159,24 @@ class MesaSesion
     public function atender(RestaurantTable $mesa): void
     {
         $mesa->update(['call_type' => null, 'called_at' => null]);
+
+        event(new TableStatusUpdated($mesa));
+    }
+
+    /**
+     * Cierra la sesión si a la mesa no le queda ningún pedido activo, sea cual
+     * sea el camino por el que salió el último: cobro, cierre o cancelación.
+     */
+    public function cerrarSiSinPedidos(?int $tableId): void
+    {
+        // Releída: un aviso pudo llegar mientras se cobraba.
+        $mesa = $tableId ? RestaurantTable::find($tableId) : null;
+
+        if (!$mesa || $mesa->orders()->whereIn('status', Order::ACTIVOS)->exists()) {
+            return;
+        }
+
+        $this->cerrar($mesa);
 
         event(new TableStatusUpdated($mesa));
     }

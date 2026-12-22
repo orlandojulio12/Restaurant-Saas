@@ -291,6 +291,142 @@ class LlamarMeseroTest extends TestCase
         $this->getJson('/api/tables')->assertOk()->assertJsonPath('0.session_code', $codigo);
     }
 
+    public function test_la_cocina_no_reinicia_el_codigo(): void
+    {
+        $codigo = $this->abrir();
+        $this->comoMozo($this->restaurant, 'kitchen');
+
+        $this->postJson("/api/tables/{$this->mesa->id}/reiniciar-codigo")->assertForbidden();
+
+        $this->assertSame($codigo, $this->mesa->fresh()->session_code);
+    }
+
+    public function test_la_caja_puede_atender(): void
+    {
+        $this->mesa->update(['call_type' => 'bill', 'called_at' => now()]);
+        $this->comoMozo($this->restaurant, 'cashier');
+
+        $this->postJson("/api/tables/{$this->mesa->id}/atender")->assertOk();
+    }
+
+    public function test_cobrar_el_ultimo_pedido_suelto_cierra_la_mesa(): void
+    {
+        $pedido = $this->mesaConAviso(1)[0];
+
+        $this->postJson('/api/payments', ['order_id' => $pedido->id, 'method' => 'cash', 'amount' => 25000])
+            ->assertCreated();
+
+        $this->assertMesaCerrada();
+    }
+
+    public function test_cobrar_uno_de_dos_pedidos_no_cierra_la_mesa(): void
+    {
+        $pedido = $this->mesaConAviso(2)[0];
+
+        $this->postJson('/api/payments', ['order_id' => $pedido->id, 'method' => 'cash', 'amount' => 25000])
+            ->assertCreated();
+
+        $this->assertSame('bill', $this->mesa->fresh()->call_type);
+        $this->assertNotNull($this->mesa->fresh()->session_code);
+    }
+
+    public function test_cancelar_el_ultimo_pedido_cierra_la_mesa(): void
+    {
+        $pedido = $this->mesaConAviso(1)[0];
+
+        $this->patchJson("/api/orders/{$pedido->id}/status", ['status' => 'cancelled'])->assertOk();
+
+        $this->assertMesaCerrada();
+    }
+
+    public function test_cancelar_uno_de_dos_pedidos_no_cierra_la_mesa(): void
+    {
+        $pedido = $this->mesaConAviso(2)[0];
+
+        $this->patchJson("/api/orders/{$pedido->id}/status", ['status' => 'cancelled'])->assertOk();
+
+        $this->assertSame('bill', $this->mesa->fresh()->call_type);
+        $this->assertNotNull($this->mesa->fresh()->session_code);
+    }
+
+    public function test_cerrar_por_estado_el_ultimo_pedido_cierra_la_mesa(): void
+    {
+        $pedido = $this->mesaConAviso(1)[0];
+        $pedido->update(['status' => 'delivered']);
+
+        $this->patchJson("/api/orders/{$pedido->id}/status", ['status' => 'closed'])->assertOk();
+
+        $this->assertMesaCerrada();
+    }
+
+    public function test_borrar_el_ultimo_pedido_cierra_la_mesa(): void
+    {
+        $pedido = $this->mesaConAviso(1)[0];
+
+        $this->deleteJson("/api/orders/{$pedido->id}")->assertNoContent();
+
+        $this->assertMesaCerrada();
+    }
+
+    /** Ese pedido ya no contaba: el grupo que está ahora no pierde su código. */
+    public function test_borrar_un_pedido_ya_cerrado_no_toca_la_mesa(): void
+    {
+        $viejo = $this->pedido(25000);
+        $viejo->update(['status' => 'closed']);
+        $codigo = $this->abrir();
+        $this->comoMozo($this->restaurant);
+
+        $this->deleteJson("/api/orders/{$viejo->id}")->assertNoContent();
+
+        $this->assertSame($codigo, $this->mesa->fresh()->session_code);
+    }
+
+    /** Quien llama sigue sentado: el aviso no puede caducarle al minuto. */
+    public function test_llamar_renueva_la_sesion(): void
+    {
+        $codigo = $this->abrir();
+        $this->travel(29)->minutes();
+        $this->llamar('waiter', $codigo)->assertOk();
+        $this->travel(5)->minutes();
+
+        $this->ver($codigo)->assertOk()->assertJsonPath('call_type', 'waiter');
+    }
+
+    public function test_el_septimo_aviso_en_un_minuto_da_429(): void
+    {
+        $codigo = $this->abrir();
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->llamar('waiter', $codigo)->assertOk();
+        }
+
+        $this->llamar('waiter', $codigo)->assertStatus(429);
+    }
+
+    /** Mesa abierta, con pedidos y la cuenta pedida; deja la sesión del mozo. */
+    private function mesaConAviso(int $pedidos): array
+    {
+        $codigo = $this->abrir();
+        $creados = array_map(fn() => $this->pedido(25000), range(1, $pedidos));
+        $this->llamar('bill', $codigo)->assertOk();
+        $this->comoMozo($this->restaurant);
+
+        return $creados;
+    }
+
+    private function assertMesaCerrada(): void
+    {
+        $mesa = $this->mesa->fresh();
+        $this->assertNull($mesa->session_code);
+        $this->assertNull($mesa->session_opened_at);
+        $this->assertNull($mesa->call_type);
+        $this->assertNull($mesa->called_at);
+        Event::assertDispatched(
+            TableStatusUpdated::class,
+            fn(TableStatusUpdated $e) => $e->broadcastWith()['call_type'] === null,
+        );
+    }
+
     private function abrir(): string
     {
         return $this->postJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}/abrir")
@@ -311,12 +447,12 @@ class LlamarMeseroTest extends TestCase
         ]);
     }
 
-    private function comoMozo(Restaurant $restaurant): void
+    private function comoMozo(Restaurant $restaurant, string $rol = 'waiter'): void
     {
         Sanctum::actingAs(User::create([
             'restaurant_id' => $restaurant->id,
-            'name' => 'Mozo', 'email' => "mozo{$restaurant->id}@test.com",
-            'password' => 'password', 'role' => 'waiter',
+            'name' => 'Mozo', 'email' => "{$rol}{$restaurant->id}@test.com",
+            'password' => 'password', 'role' => $rol,
         ]));
     }
 

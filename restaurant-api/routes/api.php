@@ -76,7 +76,9 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
     Route::apiResource('tables', TableController::class);
     Route::get('/tables/{table}/orders', [TableController::class, 'activeOrders']);
     Route::post('/tables/{table}/atender', [TableController::class, 'attend']);
-    Route::post('/tables/{table}/reiniciar-codigo', [TableController::class, 'resetCode']);
+    // La caja puede atender un aviso, pero reiniciar el código es de sala.
+    Route::post('/tables/{table}/reiniciar-codigo', [TableController::class, 'resetCode'])
+        ->middleware('role:admin,waiter');
 
     // Menú (gestión)
     Route::apiResource('categories',        CategoryController::class);
