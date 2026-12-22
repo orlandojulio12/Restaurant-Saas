@@ -208,6 +208,7 @@ export type Ajustes = {
     print_kitchen: boolean
     notify_sound: boolean
     qr_confirm: boolean
+    qr_table_code: boolean
   }
 }
 

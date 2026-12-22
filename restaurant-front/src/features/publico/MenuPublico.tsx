@@ -5,7 +5,7 @@ import axios from 'axios'
 import FotoProducto from '../../components/FotoProducto'
 import { dinero } from '../../lib/formato'
 import { variablesDeMarca } from '../../lib/paleta'
-import type { EstadoPedido, TipoPedidoQr } from '../../api/tipos'
+import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
 
 /**
  * La carta del QR.
@@ -75,6 +75,7 @@ type MenuPub = {
     currency: string
   }
   table: { id: number; number: string } | null
+  table_code_required: boolean
   categories: { id: number; name: string; image_url: string | null; products: ProductoPub[] }[]
 }
 
@@ -97,6 +98,7 @@ type ComensalPub = {
 
 type EstadoMesaPub = {
   table: { id: number; number: string }
+  call_type: TipoAviso | null
   orders: RondaMesa[]
   diners: ComensalPub[]
   total: number
