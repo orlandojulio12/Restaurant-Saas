@@ -44,6 +44,11 @@ Route::get('/menu/{restaurantSlug}', [MenuController::class, 'public'])->middlew
 Route::get('/menu/{restaurantSlug}/mesa/{qrCode}', [MenuController::class, 'tableState'])
     ->middleware('throttle:120,1');
 
+// Abrir la mesa: el primero que escanea recibe el código. El prefijo le da un
+// contador propio; sin él compartiría cupo con las consultas en bucle de arriba.
+Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/abrir', [MenuController::class, 'openTable'])
+    ->middleware('throttle:10,1,abrir-mesa');
+
 // Crear pedidos sin autenticar necesita freno: es la ruta más abusable.
 Route::post('/orders/qr', [OrderController::class, 'storeFromQr'])->middleware('throttle:10,1');
 

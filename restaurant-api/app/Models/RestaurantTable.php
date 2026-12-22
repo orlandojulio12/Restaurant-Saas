@@ -17,6 +17,15 @@ class RestaurantTable extends Model
         'capacity',
         'qr_code',
         'status',
+        'session_code',
+        'session_opened_at',
+        'call_type',
+        'called_at',
+    ];
+
+    protected $casts = [
+        'session_opened_at' => 'datetime',
+        'called_at'         => 'datetime',
     ];
 
     public function restaurant(): BelongsTo

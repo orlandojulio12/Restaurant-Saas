@@ -7,11 +7,14 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
+use App\Services\MesaSesion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class MenuController extends Controller
 {
+    public function __construct(private readonly MesaSesion $sesion) {}
+
     public function public(Request $request, string $restaurantSlug): JsonResponse
     {
         $restaurant = Restaurant::where('slug', $restaurantSlug)
@@ -56,6 +59,8 @@ class MenuController extends Controller
             ],
             // null si el QR no corresponde a ninguna mesa de este restaurante.
             'table'      => $mesa,
+            // Para que la carta sepa si tiene que pedir el código de la mesa.
+            'table_code_required' => $this->sesion->requiereCodigo($restaurant->id),
             'categories' => $categories->map(fn($cat) => [
                 'id'       => $cat->id,
                 'name'     => $cat->name,
@@ -81,6 +86,38 @@ class MenuController extends Controller
                 ]),
             ]),
         ]);
+    }
+
+    /**
+     * El primero que escanea abre la mesa y se lleva el código.
+     *
+     * Si ya está abierta no se devuelve nada: el código lo tiene que dar quien
+     * está sentado (o el mesero), no la API.
+     */
+    public function openTable(string $restaurantSlug, string $qrCode): JsonResponse
+    {
+        $restaurant = Restaurant::where('slug', $restaurantSlug)
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $mesa = RestaurantTable::where('restaurant_id', $restaurant->id)
+            ->where('qr_code', $qrCode)
+            ->firstOrFail();
+
+        if (!$this->sesion->requiereCodigo($restaurant->id)) {
+            return response()->json(['code' => null]);
+        }
+
+        $codigo = $this->sesion->abrir($mesa);
+
+        if ($codigo === null) {
+            return response()->json([
+                'error'   => 'mesa_abierta',
+                'message' => 'Esta mesa ya está abierta. Pide el código a quien la abrió o al mesero.',
+            ], 409);
+        }
+
+        return response()->json(['code' => $codigo], 201);
     }
 
     /**
