@@ -6,7 +6,7 @@ import { gestionAjustes, gestionSala } from '../../api/gestion'
 import type { Mesa } from '../../api/tipos'
 import { AvisoError } from '../../components/ui'
 import { useAvisoSonoro } from '../../lib/avisoSonoro'
-import { dinero, minutosDesde, transcurrido } from '../../lib/formato'
+import { dinero, ESTADOS, minutosDesde, transcurrido } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import { useCanalMesas } from './useCanalMesas'
 
@@ -279,7 +279,8 @@ function TarjetaMesa({
 
 function EstadoMesa({ mesa }: { mesa: Mesa }) {
   // Gana lo más urgente: primero lo que el comensal está reclamando, después lo
-  // que espera confirmación, y solo al final cómo está la mesa.
+  // que espera confirmación, luego por dónde va su pedido —"Listo" manda a
+  // recoger el plato— y solo al final cómo está la mesa.
   const senal =
     mesa.call_type === 'bill'
       ? { texto: 'Quiere pagar', clase: 'bg-urgente text-white' }
@@ -287,14 +288,26 @@ function EstadoMesa({ mesa }: { mesa: Mesa }) {
         ? { texto: 'Llama', clase: 'bg-atencion text-white' }
         : mesa.active_order?.status === 'proposed'
           ? { texto: 'Pide', clase: 'bg-camino-suave text-camino' }
-          : mesa.active_order
-            ? { texto: 'Espera', clase: 'bg-pendiente-suave text-pendiente' }
-            : null
+          : null
 
   if (senal) {
     return (
       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${senal.clase}`}>
         {senal.texto}
+      </span>
+    )
+  }
+
+  if (mesa.active_order) {
+    const e = ESTADOS[mesa.active_order.status]
+
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]
+                    font-semibold ${e.clase}`}
+      >
+        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${e.punto}`} />
+        {e.etiqueta}
       </span>
     )
   }
