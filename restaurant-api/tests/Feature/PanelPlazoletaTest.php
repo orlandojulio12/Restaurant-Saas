@@ -106,6 +106,52 @@ class PanelPlazoletaTest extends TestCase
         $this->assertStringContainsString('food-courts/', $this->plazoleta->fresh()->cover_url);
     }
 
+    public function test_las_imagenes_no_se_cambian_escribiendo_una_url(): void
+    {
+        $this->plazoleta->update(['logo_url' => '/storage/food-courts/1/mio.jpg']);
+
+        $this->comoAdmin()->putJson('/api/plazoleta', [
+            'logo_url' => '/storage/logos/7/ajeno.jpg', 'cover_url' => '/storage/covers/7/ajena.jpg',
+        ])->assertOk();
+
+        $this->assertSame('/storage/food-courts/1/mio.jpg', $this->plazoleta->fresh()->logo_url);
+        $this->assertNull($this->plazoleta->fresh()->cover_url);
+    }
+
+    public function test_subir_o_quitar_no_borra_archivos_ajenos(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('logos/7/ajeno.jpg', 'x');
+        Storage::disk('public')->put('covers/7/ajena.jpg', 'x');
+        // Un valor ajeno que ya estuviera guardado.
+        $this->plazoleta->update([
+            'logo_url'  => '/storage/logos/7/ajeno.jpg',
+            'cover_url' => "/storage/food-courts/{$this->plazoleta->id}/../../covers/7/ajena.jpg",
+        ]);
+
+        $this->comoAdmin()->post('/api/plazoleta', [
+            '_method' => 'PUT', 'logo' => UploadedFile::fake()->image('logo.png'), 'remove_cover' => '1',
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('cover_url', null);
+
+        Storage::disk('public')->assertExists(['logos/7/ajeno.jpg', 'covers/7/ajena.jpg']);
+    }
+
+    public function test_quitar_una_imagen_borra_su_archivo(): void
+    {
+        Storage::fake('public');
+        $this->comoAdmin()->post('/api/plazoleta', [
+            '_method' => 'PUT',
+            'logo'    => UploadedFile::fake()->image('logo.png'),
+            'cover'   => UploadedFile::fake()->image('portada.png'),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $this->comoAdmin()->putJson('/api/plazoleta', ['remove_logo' => true, 'remove_cover' => false])
+            ->assertOk()->assertJsonPath('logo_url', null);
+
+        $this->assertNotNull($this->plazoleta->fresh()->cover_url);
+        $this->assertCount(1, Storage::disk('public')->allFiles("food-courts/{$this->plazoleta->id}"));
+    }
+
     public function test_regenerar_el_codigo_invalida_el_viejo_y_no_saca_a_nadie(): void
     {
         $viejo = $this->plazoleta->join_code;

@@ -126,8 +126,10 @@ ni caja de los locales.**
 | `DELETE /locales/{restaurant}` | lo saca (204); 409 con pedidos abiertos en mesas del lote |
 | `GET\|POST /mesas`, `PUT\|DELETE /mesas/{mesa}` | mesas compartidas, sin límite de plan; 409 al borrar una con pedidos abiertos |
 
-Un local o una mesa de otra plazoleta dan **404**, no 403. Las imágenes van en
-`multipart/form-data` con `POST` + `_method=PUT`.
+Un local o una mesa de otra plazoleta dan **404**, no 403. Las imágenes solo se
+suben como archivo (`logo`, `cover`, en `multipart/form-data` con `POST` +
+`_method=PUT`) y se quitan con `remove_logo` / `remove_cover`; `logo_url` y
+`cover_url` se ignoran.
 
 ## WebSockets (Reverb)
 

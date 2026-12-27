@@ -35,18 +35,20 @@ class PlazoletaController extends Controller
             'address'     => ['nullable', 'string', 'max:255'],
             'city'        => ['nullable', 'string', 'max:100'],
             'country'     => ['sometimes', 'required', 'string', 'max:60'],
-            'logo_url'    => ['nullable', 'string', 'max:500'],
+            // Sin logo_url ni cover_url: con una URL escrita a mano, la
+            // siguiente subida borraría el archivo de otro.
             'logo'        => ['nullable', 'image', 'max:5120'],
             'brand_color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'cover_url'   => ['nullable', 'string', 'max:500'],
             'cover'       => ['nullable', 'image', 'max:5120'],
+            'remove_logo'  => ['sometimes', 'boolean'],
+            'remove_cover' => ['sometimes', 'boolean'],
 
             'table_code_required' => ['sometimes', 'required', 'boolean'],
             'waiter_confirm'      => ['sometimes', 'required', 'boolean'],
             'staff_cross_orders'  => ['sometimes', 'required', 'boolean'],
         ]);
 
-        $campos = collect($data)->except(['logo', 'cover'])->all();
+        $campos = collect($data)->except(['logo', 'cover', 'remove_logo', 'remove_cover'])->all();
 
         // Mismo orden que en los ajustes de un restaurante: subir, guardar y
         // solo entonces borrar la anterior. Al revés, un fallo al subir dejaría
@@ -57,13 +59,18 @@ class PlazoletaController extends Controller
             if ($request->hasFile($archivo)) {
                 $reemplazadas[]   = $plazoleta->{$columna};
                 $campos[$columna] = $this->images->store($request->file($archivo), "food-courts/{$plazoleta->id}");
+            } elseif ($request->boolean("remove_{$archivo}")) {
+                $reemplazadas[]   = $plazoleta->{$columna};
+                $campos[$columna] = null;
             }
         }
 
         $plazoleta->update($campos);
 
         foreach ($reemplazadas as $anterior) {
-            $this->images->delete($anterior);
+            if ($this->esPropia($plazoleta, $anterior)) {
+                $this->images->delete($anterior);
+            }
         }
 
         return response()->json($this->payload($plazoleta));
@@ -79,6 +86,14 @@ class PlazoletaController extends Controller
         $plazoleta->update(['join_code' => FoodCourt::nuevoCodigo()]);
 
         return response()->json(['join_code' => $plazoleta->join_code]);
+    }
+
+    /** Solo se borra lo que está en la carpeta de esta plazoleta. */
+    private function esPropia(FoodCourt $plazoleta, ?string $url): bool
+    {
+        return $url !== null
+            && str_contains($url, "/storage/food-courts/{$plazoleta->id}/")
+            && !str_contains($url, '..');
     }
 
     private function plazoleta(Request $request): FoodCourt
