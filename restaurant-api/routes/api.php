@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\Plazoleta\AuthController as PlazoletaAuthController;
 use App\Http\Controllers\Api\TableController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
@@ -34,6 +35,12 @@ Route::post('/auth/register', [AuthController::class, 'register'])->middleware('
 
 // Límite estricto: el login es el blanco natural de un ataque de fuerza bruta.
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
+
+// El administrador de la plazoleta tiene su propia puerta, con sus propios cupos.
+Route::post('/auth/plazoleta/register', [PlazoletaAuthController::class, 'register'])
+    ->middleware('throttle:3,60,registro-plazoleta');
+Route::post('/auth/plazoleta/login', [PlazoletaAuthController::class, 'login'])
+    ->middleware('throttle:5,1,login-plazoleta');
 
 // Broadcasting auth — requiere Sanctum pero va fuera del grupo para mayor compatibilidad
 Route::post('/broadcasting/auth', [BroadcastController::class, 'auth'])
@@ -65,6 +72,11 @@ Route::get('/webhook/whatsapp',  [WhatsappController::class, 'verify']);
 Route::post('/webhook/whatsapp', [WhatsappController::class, 'webhook'])->middleware('throttle:300,1,whatsapp');
 
 // ── Rutas protegidas ─────────────────────────────────────────────────────────
+
+Route::middleware(['auth:sanctum', 'food_court.scope'])->prefix('plazoleta')->group(function () {
+    Route::get('/me',      [PlazoletaAuthController::class, 'me']);
+    Route::post('/logout', [PlazoletaAuthController::class, 'logout']);
+});
 
 Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
 

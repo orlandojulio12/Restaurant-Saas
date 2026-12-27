@@ -28,6 +28,17 @@ class FoodCourt extends Model
         'is_active',
     ];
 
+    /**
+     * Los mismos valores por defecto que la base: sin esto, una plazoleta recién
+     * creada los trae en null hasta un refresh(), y null se lee como apagado.
+     */
+    protected $attributes = [
+        'table_code_required' => true,
+        'waiter_confirm'      => true,
+        'staff_cross_orders'  => true,
+        'is_active'           => true,
+    ];
+
     protected function casts(): array
     {
         return [
