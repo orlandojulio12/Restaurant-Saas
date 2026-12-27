@@ -2,12 +2,50 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Restaurante Dinámico</title>
+    <title>Carta digital con QR y pedidos en mesa | Restaurante Dinámico</title>
+    <meta
+      name="description"
+      content="Software para restaurantes: carta digital con código QR, pedidos desde la mesa, cocina en tiempo real, cobro y cuenta dividida por comensal. Plan gratis."
+    />
+    <meta name="theme-color" content="#1c100d" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fuentes/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_CO" />
+    <meta property="og:site_name" content="Restaurante Dinámico" />
+    <meta property="og:title" content="Carta digital con QR y pedidos en mesa" />
+    <meta
+      property="og:description"
+      content="Cada comensal pide desde su móvil, la cocina lo ve al momento y cada quien sabe lo que le toca pagar."
+    />
+    <meta property="og:image" content="/fotos/bandeja-paisa.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Restaurante Dinámico",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "es",
+        "description": "Carta digital con QR, pedidos en mesa, cocina en tiempo real y cuenta dividida para restaurantes.",
+        "offers": [
+          { "@type": "Offer", "name": "Gratis", "price": "0", "priceCurrency": "COP" },
+          { "@type": "Offer", "name": "Básico", "price": "49000", "priceCurrency": "COP" },
+          { "@type": "Offer", "name": "Pro", "price": "99000", "priceCurrency": "COP" }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Carta digital con QR y pedidos en mesa para restaurantes</h1>
+      <p>Restaurante Dinámico necesita JavaScript para funcionar.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -244,7 +244,7 @@ function ListaProductos({
           <FotoProducto
             nombre={p.name}
             url={p.image_url}
-            className="h-16 w-16 shrink-0 text-2xl"
+            className="h-24 w-24 shrink-0 text-2xl"
           />
 
           <div className="min-w-0 flex-1">

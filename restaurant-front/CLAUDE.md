@@ -114,6 +114,28 @@ el nombre del comensal viven en `localStorage` por mesa (`useRecordado`), que
 devuelve el par de `useState` **con actualizador funcional**: sin él, dos toques
 seguidos en la carta pierden el segundo plato.
 
+## Portada, movimiento y SEO
+
+`/` sin sesión es la portada (`features/portada`): lo único del panel que un
+buscador puede leer. Lo que afirma tiene que existir en la aplicación y los
+precios se copian a mano de `PlanSeeder` — si cambian allí, hay que cambiarlos en
+`Portada.tsx` y en el JSON-LD de `index.html`. El bot de WhatsApp no se anuncia
+porque nunca ha hablado con Meta.
+
+Las animaciones son **Animate UI** (`@animate-ui/react`, licencia MIT + Commons
+Clause) sobre **Motion**. Los iconos animados de `components/iconos/` vienen de su
+registro; los que no tiene salen de `lucide-react`. Todo va bajo
+`<MotionConfig reducedMotion="user">`. Las listas del panel entran en cascada con
+CSS (`main ul > li`), así que una pantalla nueva ya lo trae.
+
+Cada pantalla se carga aparte (`lazy` en `App.tsx`). Es una SPA sin prerenderizado:
+las etiquetas de `index.html` son estáticas, y `og:image` es una ruta relativa
+hasta que haya dominio.
+
+Con el panel del navegador oculto las animaciones se quedan a medias y parece que
+faltan tarjetas: antes de dar algo por roto, `document.getAnimations()` y
+`finish()`.
+
 ## Diseño
 
 El sistema vive en `src/index.css`, dentro de `@theme`. Hay una skill de diseño

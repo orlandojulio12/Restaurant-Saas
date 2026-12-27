@@ -1,3 +1,4 @@
+import { CountingNumber } from '@animate-ui/react/primitives/texts/counting-number'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { rangoPreset, reportesApi, type DiaVentas } from '../../api/analitica'
@@ -257,11 +258,28 @@ export function Cifra({
             destacada ? 'text-3xl' : 'text-2xl'
           }`}
         >
-          {valor}
+          <Contada texto={valor} />
         </p>
       )}
       {pie && !cargando && <p className="mt-0.5 text-xs text-piedra-500">{pie}</p>}
     </div>
+  )
+}
+
+/** "$ 1.250.000" o "3 de 8": cuenta el primer número y deja el resto igual. */
+function Contada({ texto }: { texto: string }) {
+  const partes = /^(\D*?)(\d[\d.]*)(.*)$/.exec(texto)
+
+  if (!partes) return <>{texto}</>
+
+  const [, antes, numero, despues] = partes
+
+  return (
+    <>
+      {antes}
+      <CountingNumber number={Number(numero.replaceAll('.', ''))} thousandSeparator="." />
+      {despues}
+    </>
   )
 }
 
