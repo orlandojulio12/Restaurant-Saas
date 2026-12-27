@@ -4,10 +4,14 @@ import { interpretarError } from '../../api/client'
 import { gestionAjustes, type Ajustes } from '../../api/gestion'
 import { AvisoError, BotonPrimario, CampoTexto, claseEntrada } from '../../components/ui'
 import { escalaDeMarca, textoSobre } from '../../lib/paleta'
+import { useSesion } from '../auth/SesionContext'
 
 /** Datos del local y preferencias de operación. */
 export default function PanelLocal() {
   const clienteQuery = useQueryClient()
+  // En un local de plazoleta las reglas de las mesas las pone el lote.
+  const { sesion } = useSesion()
+  const dePlazoleta = Boolean(sesion?.restaurante.food_court)
   const { data, isLoading } = useQuery({ queryKey: ['ajustes'], queryFn: gestionAjustes.leer })
 
   const [form, setForm] = useState<Record<string, string>>({})
@@ -143,19 +147,23 @@ export default function PanelLocal() {
             onCambio={(v) => setAjustes({ ...ajustes, tax_percent: Number(v) })}
           />
 
-          <Interruptor
-            etiqueta="El mesero confirma los pedidos del QR"
-            ayuda="Si lo apagas, lo que pida el cliente baja directo a cocina"
-            activo={ajustes.qr_confirm}
-            onCambio={(v) => setAjustes({ ...ajustes, qr_confirm: v })}
-          />
+          {!dePlazoleta && (
+            <>
+              <Interruptor
+                etiqueta="El mesero confirma los pedidos del QR"
+                ayuda="Si lo apagas, lo que pida el cliente baja directo a cocina"
+                activo={ajustes.qr_confirm}
+                onCambio={(v) => setAjustes({ ...ajustes, qr_confirm: v })}
+              />
 
-          <Interruptor
-            etiqueta="Pedir código de mesa"
-            ayuda="Quien llegue después necesita el código de 4 cifras de la mesa para pedir, llamar al mesero o ver la cuenta"
-            activo={ajustes.qr_table_code}
-            onCambio={(v) => setAjustes({ ...ajustes, qr_table_code: v })}
-          />
+              <Interruptor
+                etiqueta="Pedir código de mesa"
+                ayuda="Quien llegue después necesita el código de 4 cifras de la mesa para pedir, llamar al mesero o ver la cuenta"
+                activo={ajustes.qr_table_code}
+                onCambio={(v) => setAjustes({ ...ajustes, qr_table_code: v })}
+              />
+            </>
+          )}
 
           <Interruptor
             etiqueta="Imprimir comanda en cocina"

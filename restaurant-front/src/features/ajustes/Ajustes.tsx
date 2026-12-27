@@ -13,14 +13,22 @@ import PanelUsuarios from './PanelUsuarios'
  * Es la pantalla que desbloquea a un local nuevo: sin mesas no se puede tomar
  * un solo pedido. Por eso, cuando aún no hay ninguna, la sección de mesas se
  * abre primero aunque no sea la primera pestaña.
+ *
+ * Un local de plazoleta no tiene mesas propias: ni pestaña ni ese empujón.
  */
 type Seccion = 'local' | 'mesas' | 'usuarios'
 
 export default function Ajustes() {
   const { sesion } = useSesion()
 
-  const mesas = useQuery({ queryKey: ['mesas'], queryFn: gestionAjustes.mesas })
-  const sinMesas = !mesas.isLoading && (mesas.data?.length ?? 0) === 0
+  const plazoleta = sesion?.restaurante.food_court
+
+  const mesas = useQuery({
+    queryKey: ['mesas'],
+    queryFn: gestionAjustes.mesas,
+    enabled: !plazoleta,
+  })
+  const sinMesas = !plazoleta && !mesas.isLoading && (mesas.data?.length ?? 0) === 0
 
   const [seccion, setSeccion] = useState<Seccion | null>(null)
   const actual: Seccion = seccion ?? (sinMesas ? 'mesas' : 'local')
@@ -44,12 +52,20 @@ export default function Ajustes() {
         </div>
       )}
 
+      {plazoleta && (
+        <p className="mb-4 rounded-2xl border border-piedra-200 bg-white p-4 text-sm text-piedra-700">
+          Este local es parte de {plazoleta.name}. Las mesas y los QR los maneja la plazoleta.
+        </p>
+      )}
+
       <Pestanas
         actual={actual}
         onCambio={setSeccion}
         opciones={[
           { valor: 'local', texto: 'El local' },
-          { valor: 'mesas', texto: 'Mesas y zonas', contador: mesas.data?.length },
+          ...(plazoleta
+            ? []
+            : [{ valor: 'mesas' as const, texto: 'Mesas y zonas', contador: mesas.data?.length }]),
           { valor: 'usuarios', texto: 'Personal' },
         ]}
       />

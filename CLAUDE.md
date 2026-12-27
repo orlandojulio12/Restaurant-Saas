@@ -97,9 +97,33 @@ el hex exacto que eligieron —un peso derivado convertiría un amarillo de marc
 oliva— y el color del texto encima **se decide midiendo contraste**, nunca dando por
 hecho que la marca es oscura.
 
+## La plazoleta
+
+Un lote donde varios locales independientes comparten las mesas. Cada local sigue
+siendo **un restaurante de siempre**, con su menú, su personal, sus ventas y su
+plan; lo único que lo distingue es `restaurants.food_court_id`. Las mesas
+compartidas cuelgan de la plazoleta (`tables.food_court_id`) y no de un local: una
+mesa tiene uno de los dos dueños, nunca ambos.
+
+**El administrador del lote no es un usuario de restaurante.** Es otro modelo
+(`FoodCourtAdmin`), con otro token de Sanctum, otras rutas (`/api/plazoleta`) y
+otro panel (`/plazoleta`). No ve ventas, pedidos ni caja de nadie. Como
+`auth:sanctum` acepta el token de cualquier modelo, **`restaurant.scope` rechaza
+con 403 todo lo que no sea un `User`**: ese token no tiene `restaurant_id`, y el
+nulo que inyectaría coincidiría con el de las mesas compartidas.
+`food_court.scope` hace lo mismo al revés.
+
+Un local entra escribiendo el código del lote al registrarse (o abriendo
+`/registro?codigo=…`), y hereda su moneda y zona horaria, que ya no puede cambiar.
+
+**Hecha la fase 1**: cuentas, códigos, mesas compartidas con sus QR y el panel del
+lote. La sala compartida en el panel de los locales aún no existe, y las reglas
+del lote (código de mesa, confirmación del mesero, pedidos cruzados) se guardan
+pero todavía no se aplican.
+
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **336 tests** en el
+Backend y panel completos y verificados de punta a punta. **396 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Antes de producción

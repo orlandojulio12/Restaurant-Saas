@@ -11,7 +11,7 @@ El backend está en `../restaurant-api`, con su propio CLAUDE.md.
 - **Tailwind 4** con tokens en `@theme` (`src/index.css`), sin `tailwind.config.js`
 - **TanStack Query 5** para el estado del servidor; no hay Redux ni Zustand
 - **React Router 7**
-- **axios** con dos clientes: uno con sesión, otro para lo público
+- **axios** con tres clientes: el del restaurante, el público y el de la plazoleta
 - **qrcode** para la hoja de códigos imprimibles
 
 El proxy de Vite manda `/api` y `/storage` al 8000, así que en desarrollo no hay
@@ -31,6 +31,7 @@ src/
 │   ├── menu/     categorías, productos, adicionales
 │   ├── inventario/ ingredientes, movimientos, recetas
 │   ├── reportes/ · finanzas/ · clientes/ · ajustes/ · inicio/
+│   ├── plazoleta/ panel del administrador del lote — sesión aparte
 │   └── publico/  menú del QR — sin sesión
 └── lib/          formato.ts (dinero, fechas, estados), paleta, tiempo real, aviso sonoro
 ```
@@ -66,6 +67,26 @@ curso" que lo olvide deja mesas ocupadas sin mostrar su pedido.
 **Las rutas públicas están excluidas del interceptor de 401** (`RUTAS_PUBLICAS` en
 `api/client.ts`). Sin eso, un token viejo en el móvil de un cliente lo expulsaba
 del menú del QR a una pantalla de login que no le corresponde.
+
+## La plazoleta (`features/plazoleta`)
+
+El panel del administrador del lote (`/plazoleta/…`: locales, mesas, QR y
+ajustes). Es **otra cuenta**, no un rol más: tiene su cliente
+(`clientePlazoleta.ts`), su token en `localStorage['rd_plazoleta_token']`, aparte
+de `rd_token`, y su proveedor de sesión. Así una persona puede tener abiertas las
+dos sin que se pisen, y por eso `/plazoleta` va en `RUTAS_PUBLICAS`: un token de
+restaurante caducado no debe sacar de allí al del lote.
+
+Reutiliza piezas de `ajustes`: `QrImprimibles` recibe las mesas y la URL (la
+envuelven `QrDelLocal` y `QrPlazoleta`), y `PanelMarca` e `Interruptor` salen de
+`PanelLocal.tsx`. Las imágenes del lote se suben como archivo y se quitan con
+`remove_logo` / `remove_cover`, nunca mandando una URL.
+
+**En el panel de un restaurante** manda `restaurante.food_court`. Si no es nulo:
+Ajustes no tiene la pestaña de mesas ni los dos interruptores del QR, y no envía
+`currency` ni `timezone` (el backend daría 422); Mesas muestra un aviso en lugar
+del plano. `Registro` admite el código del lote y se prellena desde `?codigo=`,
+que es el enlace que comparte el administrador.
 
 ## La carta del QR (`features/publico`)
 

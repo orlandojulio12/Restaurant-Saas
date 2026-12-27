@@ -17,15 +17,15 @@ restaurant-api/
     │   ├── Console/Commands/ GenerateDailySummaries.php
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
-    │   │   ├── Controllers/Api/  21 controladores
-    │   │   ├── Middleware/   RestaurantScope, EnsureUserRole, EnsurePlanFeature
+    │   │   ├── Controllers/Api/  25 controladores
+    │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
-    │   ├── Models/           24 modelos
+    │   ├── Models/           26 modelos
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
-    ├── database/migrations/  34 migraciones
+    ├── database/migrations/  37 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        31 archivos en Feature · 336 tests en total
+    ├── tests/Feature/        37 archivos en Feature · 396 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -78,6 +78,24 @@ Por lo tanto, **en cualquier controlador nuevo**:
 
 No hay Global Scopes ni Policies; la verificación es manual en cada método.
 
+**Hay dos middleware de inquilino, uno por tipo de cuenta.** `auth:sanctum` acepta
+el token de cualquier modelo, así que cada uno exige el suyo:
+
+| Alias | Deja pasar | Inyecta | Al resto, 403 |
+|---|---|---|---|
+| `restaurant.scope` | `User` | `restaurant_id` | «Esta sesión no es de un restaurante.» |
+| `food_court.scope` | `FoodCourtAdmin` activo | `food_court_id` | «Esta sesión no es de una plazoleta.» |
+
+**Las mesas son la excepción al patrón de arriba.** Las de plazoleta tienen
+`restaurant_id` nulo, así que comparar ese campo no sirve para saber quién las
+atiende. La regla vive en `User::puedeAtenderMesa()`: un restaurante opera las
+suyas, y en una mesa de plazoleta entra el personal (admin, mesero, caja) de
+cualquier local del mismo lote. **La cocina queda fuera**, porque la cuenta de esa
+mesa junta pedidos de otros locales. La usan ver, `orders`, `atender` y
+`reiniciar-codigo`; editar y borrar siguen siendo solo del dueño de la mesa. Y un
+local de plazoleta no crea mesas: `POST /tables` responde 422 «Las mesas de este
+local son de la plazoleta.».
+
 ## Autenticación
 
 **Alta de un restaurante.** `POST /api/auth/register` es la puerta de entrada al
@@ -88,7 +106,9 @@ Ruta pública, 10 altas por hora (los locales de un lote se registran el mismo d
 desde el mismo wifi). Con `food_court_code` (opcional) el local nace dentro de esa
 plazoleta y hereda su `currency` y `timezone`, ignorando las del body; la sesión
 trae `restaurant.food_court` (`{id, name, slug}` o `null`). Desde entonces
-`PUT /api/settings` rechaza `currency` y `timezone` con 422 en ese local.
+`PUT /api/settings` rechaza `currency` y `timezone` con 422 en ese local
+(«La moneda y el horario los pone la plazoleta.»). Un código que no existe da 422
+en `food_court_code`; antes de buscarlo se recorta y se pasa a mayúsculas.
 
 - `POST /api/auth/login` acepta `email` + `password`, y opcionalmente `restaurant_id` o
   `restaurant_slug` (el email es único **por restaurante**, no global: `unique(email, restaurant_id)`).
@@ -519,12 +539,13 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 21 controladores están implementados. Cobertura: **336 tests, 1397 aserciones**
+Los 25 controladores están implementados. Cobertura: **396 tests, 1638 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
 |---|---|
-| Migraciones (34), modelos (24), seeders | ✅ |
+| Migraciones (37), modelos (26), seeders | ✅ |
+| Plazoleta, fase 1: cuentas, código, locales y mesas compartidas | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
 | Código de mesa, llamar al mesero y pedir la cuenta | ✅ |

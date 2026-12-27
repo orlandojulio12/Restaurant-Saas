@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, interpretarError } from '../../api/client'
 import { BotonPrimario, CampoTexto } from '../../components/ui'
 import { useTitulo } from '../../lib/useTitulo'
@@ -20,6 +20,10 @@ export default function Registro() {
 
   const { entrar } = useSesion()
   const navegar = useNavigate()
+  // El enlace de invitación de una plazoleta llega como /registro?codigo=LOTE-4821.
+  const [params] = useSearchParams()
+  const [codigo, setCodigo] = useState(params.get('codigo') ?? '')
+  const conCodigo = codigo.trim() !== ''
   const [datos, setDatos] = useState<Record<string, string>>({})
   const [errores, setErrores] = useState<Record<string, string[]>>({})
   const [error, setError] = useState<string | null>(null)
@@ -31,7 +35,10 @@ export default function Registro() {
     setErrores({})
 
     try {
-      const { data } = await api.post('/auth/register', datos)
+      const { data } = await api.post('/auth/register', {
+        ...datos,
+        food_court_code: conCodigo ? codigo.trim() : undefined,
+      })
 
       entrar(data.token, { usuario: data.user, restaurante: data.restaurant })
       navegar('/', { replace: true })
@@ -65,6 +72,20 @@ export default function Registro() {
             error={errores[clave]?.[0]}
           />
         ))}
+
+        <CampoTexto
+          etiqueta="Código de plazoleta"
+          ayuda="(opcional)"
+          placeholder="LOTE-4821"
+          autoComplete="off"
+          valor={codigo}
+          onCambio={setCodigo}
+          error={errores.food_court_code?.[0]}
+        />
+
+        {conCodigo && (
+          <p className="mb-4 text-sm text-piedra-600">Moneda y horario los pone la plazoleta.</p>
+        )}
 
         {error && (
           <p role="alert" className="mb-4 rounded-lg bg-cancelado-suave px-3 py-2 text-sm text-cancelado">
