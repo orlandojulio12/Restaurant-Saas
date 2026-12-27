@@ -83,6 +83,16 @@ class RegistroLocalPlazoletaTest extends TestCase
         $this->assertSame(0, User::count());
     }
 
+    /** "0" es un código escrito, no la ausencia de código. */
+    public function test_el_codigo_cero_tambien_se_busca(): void
+    {
+        $this->alta(['food_court_code' => '0'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['food_court_code' => 'Ese código de plazoleta no existe.']);
+
+        $this->assertSame(0, Restaurant::count());
+    }
+
     public function test_codigo_de_plazoleta_inactiva_da_422(): void
     {
         $this->plazoleta->update(['is_active' => false]);

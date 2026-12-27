@@ -9,6 +9,7 @@ use App\Services\ImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SettingsController extends Controller
 {
@@ -59,6 +60,8 @@ class SettingsController extends Controller
                 'allowed' => array_keys(self::SETTINGS),
             ], 422);
         }
+
+        $this->exigirMonedaYZonaPropias($request, $restaurant);
 
         $data = $request->validate([
             // slug queda fuera a propósito: es la URL del menú público y
@@ -128,6 +131,22 @@ class SettingsController extends Controller
         });
 
         return response()->json($this->payload($restaurant->fresh('plan')));
+    }
+
+    /**
+     * En un lote las mesas y la cuenta son compartidas: la moneda y el corte del
+     * día de cada local tienen que ser los de la plazoleta. Se rechaza el envío,
+     * aunque venga vacío, en vez de ignorarlo en silencio.
+     */
+    private function exigirMonedaYZonaPropias(Request $request, Restaurant $restaurant): void
+    {
+        $enviados = array_filter(['currency', 'timezone'], fn(string $campo) => $request->exists($campo));
+
+        if ($restaurant->esDePlazoleta() && $enviados) {
+            throw ValidationException::withMessages(
+                array_fill_keys($enviados, 'La moneda y el horario los pone la plazoleta.')
+            );
+        }
     }
 
     private function payload(Restaurant $restaurant): array

@@ -87,7 +87,8 @@ una transacción, y devuelve un token para entrar sin iniciar sesión aparte. Pl
 Ruta pública, 10 altas por hora (los locales de un lote se registran el mismo día
 desde el mismo wifi). Con `food_court_code` (opcional) el local nace dentro de esa
 plazoleta y hereda su `currency` y `timezone`, ignorando las del body; la sesión
-trae `restaurant.food_court` (`{id, name, slug}` o `null`).
+trae `restaurant.food_court` (`{id, name, slug}` o `null`). Desde entonces
+`PUT /api/settings` rechaza `currency` y `timezone` con 422 en ese local.
 
 - `POST /api/auth/login` acepta `email` + `password`, y opcionalmente `restaurant_id` o
   `restaurant_slug` (el email es único **por restaurante**, no global: `unique(email, restaurant_id)`).

@@ -62,9 +62,11 @@ class AuthController extends Controller
             ], 503);
         }
 
-        $plazoleta = empty($data['food_court_code'])
-            ? null
-            : $this->plazoletaDelCodigo($data['food_court_code']);
+        // filled y no empty: para empty, «0» es vacío y el local nacería suelto
+        // sin avisar a quien escribió mal el código.
+        $plazoleta = $request->filled('food_court_code')
+            ? $this->plazoletaDelCodigo($data['food_court_code'])
+            : null;
 
         $user = DB::transaction(function () use ($data, $plan, $plazoleta) {
             $restaurant = Restaurant::create([
