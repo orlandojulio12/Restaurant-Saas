@@ -12,6 +12,7 @@ class Restaurant extends Model
 {
     protected $fillable = [
         'plan_id',
+        'food_court_id',
         'name',
         'slug',
         'phone',
@@ -65,6 +66,17 @@ class Restaurant extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /** Null en un restaurante suelto. */
+    public function foodCourt(): BelongsTo
+    {
+        return $this->belongsTo(FoodCourt::class);
+    }
+
+    public function esDePlazoleta(): bool
+    {
+        return $this->food_court_id !== null;
     }
 
     public function users(): HasMany
