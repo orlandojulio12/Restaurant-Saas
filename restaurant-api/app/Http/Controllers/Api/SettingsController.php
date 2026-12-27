@@ -25,6 +25,8 @@ class SettingsController extends Controller
         'notify_sound'  => 'bool',
         // Si el pedido del QR pasa por el mesero antes de bajar a cocina.
         'qr_confirm'    => 'bool',
+        // Si la mesa pide un código de 4 cifras a quien llega después.
+        'qr_table_code' => 'bool',
     ];
 
     private const DEFAULTS = [
@@ -35,6 +37,7 @@ class SettingsController extends Controller
         // Activado por defecto: que un desconocido mande comanda directa a
         // cocina debe ser una decisión consciente del restaurante.
         'qr_confirm'    => true,
+        'qr_table_code' => true,
     ];
 
     public function __construct(private readonly ImageService $images) {}
@@ -82,6 +85,7 @@ class SettingsController extends Controller
             'settings.print_kitchen'   => ['nullable', 'boolean'],
             'settings.notify_sound'    => ['nullable', 'boolean'],
             'settings.qr_confirm'      => ['nullable', 'boolean'],
+            'settings.qr_table_code'   => ['nullable', 'boolean'],
         ]);
 
         DB::transaction(function () use ($data, $request, $restaurant) {

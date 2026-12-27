@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Events\OrderCreated;
 use App\Events\OrderStatusUpdated;
-use App\Events\TableStatusUpdated;
 use App\Models\Additional;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -15,7 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 class OrderService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly MesaSesion $sesion,
+    ) {}
 
     /**
      * Crea un pedido con sus ítems y adicionales.
@@ -124,7 +126,7 @@ class OrderService
      */
     public function close(Order $order): Order
     {
-        $mesaLiberada = DB::transaction(function () use ($order) {
+        DB::transaction(function () use ($order) {
             $order->update([
                 'status'    => 'closed',
                 'closed_at' => $order->closed_at ?? now(),
@@ -132,7 +134,7 @@ class OrderService
 
             $this->actualizarContadoresCliente($order);
 
-            return $this->liberarMesaSiProcede($order);
+            $this->liberarMesaSiProcede($order);
         });
 
         // El descuento de inventario abre su propia transacción y emite sus
@@ -140,9 +142,9 @@ class OrderService
         $order->load(['items.product.productIngredients.ingredient']);
         $this->inventory->deductForOrder($order);
 
-        if ($mesaLiberada) {
-            event(new TableStatusUpdated($mesaLiberada));
-        }
+        // Si era el último, además se van el código y el aviso, y el plano se
+        // entera.
+        $this->sesion->cerrarSiSinPedidos($order->table_id);
 
         $order->loadMissing('table');
         event(new OrderStatusUpdated($order));
@@ -153,10 +155,10 @@ class OrderService
     /**
      * La mesa vuelve a estar libre solo si no le quedan pedidos vivos.
      */
-    private function liberarMesaSiProcede(Order $order): ?RestaurantTable
+    private function liberarMesaSiProcede(Order $order): void
     {
         if (!$order->table_id) {
-            return null;
+            return;
         }
 
         $siguenAbiertos = Order::where('table_id', $order->table_id)
@@ -165,13 +167,10 @@ class OrderService
             ->exists();
 
         if ($siguenAbiertos) {
-            return null;
+            return;
         }
 
-        $table = RestaurantTable::find($order->table_id);
-        $table?->update(['status' => 'available']);
-
-        return $table;
+        RestaurantTable::find($order->table_id)?->update(['status' => 'available']);
     }
 
     /**
