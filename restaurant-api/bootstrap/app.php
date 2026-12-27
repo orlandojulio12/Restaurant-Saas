@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // (User no usa el trait HasRoles y no hay filas en model_has_roles).
             'role'             => \App\Http\Middleware\EnsureUserRole::class,
             'restaurant.scope' => \App\Http\Middleware\RestaurantScope::class,
+            'food_court.scope' => \App\Http\Middleware\FoodCourtScope::class,
             'plan.feature'     => \App\Http\Middleware\EnsurePlanFeature::class,
         ]);
     })

@@ -42,6 +42,23 @@ class User extends Authenticatable
         return $this->belongsTo(Restaurant::class);
     }
 
+    /**
+     * La regla única sobre quién opera una mesa: las de su restaurante y, si
+     * éste es un local de plazoleta, las de esa plazoleta. Comparar
+     * restaurant_id a pelo no sirve: las de plazoleta lo tienen nulo.
+     *
+     * No mira el rol: eso lo filtran las rutas.
+     */
+    public function puedeAtenderMesa(RestaurantTable $mesa): bool
+    {
+        if (!$mesa->esDePlazoleta()) {
+            return $mesa->restaurant_id === $this->restaurant_id;
+        }
+
+        // La mesa trae plazoleta, así que un restaurante suelto (nulo) no coincide.
+        return $this->restaurant?->food_court_id === $mesa->food_court_id;
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);

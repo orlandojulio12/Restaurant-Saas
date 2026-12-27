@@ -1,0 +1,189 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Events\TableStatusUpdated;
+use App\Models\FoodCourt;
+use App\Models\FoodCourtAdmin;
+use App\Models\Plan;
+use App\Models\Restaurant;
+use App\Models\RestaurantTable;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/**
+ * Cada sesión entra solo por su puerta.
+ *
+ * Una mesa de plazoleta tiene restaurant_id nulo, y un token que no es de un
+ * restaurante también lo daría: null === null no puede abrir nada.
+ */
+class PlazoletaAislamientoTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private FoodCourtAdmin $adminDeLote;
+    private RestaurantTable $mesaDePlazoleta;
+    private User $meseroDeLocalA;
+    private User $adminDeLocalA;
+    private User $meseroDeOtraPlazoleta;
+    private User $meseroSuelto;
+    private User $adminSuelto;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Event::fake([TableStatusUpdated::class]);
+
+        $lote     = $this->plazoleta('El Lote');
+        $otroLote = $this->plazoleta('La Otra');
+
+        $localA  = $this->restaurante($lote);
+        $localB  = $this->restaurante($otroLote);
+        $suelto  = $this->restaurante(null);
+
+        $this->adminDeLote = FoodCourtAdmin::create([
+            'food_court_id' => $lote->id, 'name' => 'Marta',
+            'email' => 'marta@lote.com', 'password' => 'secreta123', 'is_active' => true,
+        ]);
+
+        $this->mesaDePlazoleta = RestaurantTable::create([
+            'food_court_id' => $lote->id, 'number' => '5', 'qr_code' => (string) Str::uuid(),
+        ]);
+
+        $this->meseroDeLocalA        = $this->usuario($localA, 'waiter');
+        $this->adminDeLocalA         = $this->usuario($localA, 'admin');
+        $this->meseroDeOtraPlazoleta = $this->usuario($localB, 'waiter');
+        $this->meseroSuelto          = $this->usuario($suelto, 'waiter');
+        $this->adminSuelto           = $this->usuario($suelto, 'admin');
+    }
+
+    public function test_el_token_del_administrador_no_entra_al_panel_de_restaurantes(): void
+    {
+        // Token de verdad y no actingAs: es auth:sanctum quien acepta el token
+        // de cualquier modelo, y eso es lo que hay que ver frenado.
+        $this->withToken($this->adminDeLote->createToken('panel')->plainTextToken);
+
+        $mesa = "/api/tables/{$this->mesaDePlazoleta->id}";
+
+        $this->getJson($mesa)
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Esta sesión no es de un restaurante.');
+        $this->getJson("{$mesa}/orders")->assertForbidden();
+        $this->postJson("{$mesa}/atender")->assertForbidden();
+        $this->deleteJson($mesa)->assertForbidden();
+        $this->getJson('/api/orders')->assertForbidden();
+        $this->getJson('/api/auth/me')->assertForbidden();
+    }
+
+    public function test_un_mesero_de_la_plazoleta_ve_una_mesa_de_la_plazoleta(): void
+    {
+        Sanctum::actingAs($this->meseroDeLocalA);
+        $mesa = "/api/tables/{$this->mesaDePlazoleta->id}";
+
+        $this->getJson($mesa)->assertOk();
+        $this->getJson("{$mesa}/orders")->assertOk();
+        $this->postJson("{$mesa}/atender")->assertOk();
+        $this->postJson("{$mesa}/reiniciar-codigo")->assertOk();
+    }
+
+    public function test_un_mesero_de_otra_plazoleta_no_ve_la_mesa(): void
+    {
+        Sanctum::actingAs($this->meseroDeOtraPlazoleta);
+        $this->assertMesaCerrada();
+    }
+
+    public function test_un_mesero_de_restaurante_suelto_no_ve_la_mesa(): void
+    {
+        Sanctum::actingAs($this->meseroSuelto);
+        $this->assertMesaCerrada();
+    }
+
+    public function test_un_local_no_edita_ni_borra_mesas_de_la_plazoleta(): void
+    {
+        Sanctum::actingAs($this->adminDeLocalA);
+        $this->putJson("/api/tables/{$this->mesaDePlazoleta->id}", ['capacity' => 8])->assertForbidden();
+        $this->deleteJson("/api/tables/{$this->mesaDePlazoleta->id}")->assertForbidden();
+        $this->assertModelExists($this->mesaDePlazoleta);
+    }
+
+    public function test_un_local_de_plazoleta_no_crea_mesas_propias(): void
+    {
+        Sanctum::actingAs($this->adminDeLocalA);
+        $this->postJson('/api/tables', ['number' => '1'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Las mesas de este local son de la plazoleta.');
+    }
+
+    public function test_un_restaurante_suelto_sigue_creando_mesas(): void
+    {
+        Sanctum::actingAs($this->adminSuelto);
+        $this->postJson('/api/tables', ['number' => '1'])->assertCreated();
+    }
+
+    public function test_el_grupo_de_la_plazoleta_solo_admite_a_su_administrador_activo(): void
+    {
+        // Todavía ninguna ruta usa el middleware: se prueba con una de mentira.
+        Route::middleware(['auth:sanctum', 'food_court.scope'])
+            ->get('/api/_prueba-plazoleta', fn (Request $request) => [
+                'food_court_id' => $request->input('food_court_id'),
+            ]);
+
+        Sanctum::actingAs($this->adminDeLote);
+        // El id lo pone el token: el que venga en la petición se pisa.
+        $this->getJson('/api/_prueba-plazoleta?food_court_id=999')
+            ->assertOk()
+            ->assertJsonPath('food_court_id', $this->adminDeLote->food_court_id);
+
+        Sanctum::actingAs($this->adminDeLocalA);
+        $this->getJson('/api/_prueba-plazoleta')->assertForbidden();
+
+        $this->adminDeLote->update(['is_active' => false]);
+        Sanctum::actingAs($this->adminDeLote);
+        $this->getJson('/api/_prueba-plazoleta')->assertForbidden();
+    }
+
+    private function assertMesaCerrada(): void
+    {
+        $mesa = "/api/tables/{$this->mesaDePlazoleta->id}";
+
+        $this->getJson($mesa)->assertForbidden();
+        $this->getJson("{$mesa}/orders")->assertForbidden();
+        $this->postJson("{$mesa}/atender")->assertForbidden();
+        $this->postJson("{$mesa}/reiniciar-codigo")->assertForbidden();
+    }
+
+    private function plazoleta(string $nombre): FoodCourt
+    {
+        return FoodCourt::create([
+            'name' => $nombre, 'slug' => Str::slug($nombre), 'join_code' => FoodCourt::nuevoCodigo(),
+        ]);
+    }
+
+    private function restaurante(?FoodCourt $plazoleta): Restaurant
+    {
+        $plan = Plan::firstOrCreate(
+            ['name' => 'pro'],
+            ['display_name' => 'Pro', 'max_tables' => 0, 'max_daily_orders' => 0],
+        );
+
+        return Restaurant::create([
+            'plan_id' => $plan->id, 'food_court_id' => $plazoleta?->id,
+            'name' => 'Local', 'slug' => 'local-' . Str::random(8), 'is_active' => true,
+        ]);
+    }
+
+    private function usuario(Restaurant $restaurant, string $role): User
+    {
+        return User::create([
+            'restaurant_id' => $restaurant->id, 'name' => $role,
+            'email' => Str::random(10) . '@test.com', 'password' => 'password', 'role' => $role,
+        ]);
+    }
+}
