@@ -87,7 +87,9 @@ export function interpretarError(error: unknown): FalloApi {
  * ese navegador —de alguien del personal que usó el mismo teléfono— provocaba
  * justo eso al arrancar la app.
  */
-const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/']
+// `/plazoleta` tiene sesión propia (clientePlazoleta): un token de restaurante
+// caducado no debe sacar de allí al administrador del lote.
+const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/', '/plazoleta']
 
 function enRutaPublica(): boolean {
   // La portada se compara exacta: con `startsWith('/')` todo sería público.

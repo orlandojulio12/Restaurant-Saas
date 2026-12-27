@@ -1,7 +1,9 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useSesion } from './features/auth/SesionContext'
+import SesionPlazoleta from './features/plazoleta/SesionPlazoleta'
+import { useSesionPlazoleta } from './features/plazoleta/useSesionPlazoleta'
 import type { Rol } from './api/tipos'
 
 // Cada pantalla se descarga al abrirla: quien llega a la portada o escanea un
@@ -17,13 +19,20 @@ const Mesas = lazy(() => import('./features/mesas/Mesas'))
 const Finanzas = lazy(() => import('./features/finanzas/Finanzas'))
 const Inicio = lazy(() => import('./features/inicio/Inicio'))
 const Ajustes = lazy(() => import('./features/ajustes/Ajustes'))
-const QrImprimibles = lazy(() => import('./features/ajustes/QrImprimibles'))
+const QrDelLocal = lazy(() => import('./features/ajustes/QrDelLocal'))
 const Clientes = lazy(() => import('./features/clientes/Clientes'))
 const Cobrar = lazy(() => import('./features/pedidos/Cobrar'))
 const NuevoPedido = lazy(() => import('./features/pedidos/NuevoPedido'))
 const Pedidos = lazy(() => import('./features/pedidos/Pedidos'))
 const PedidoDetalle = lazy(() => import('./features/pedidos/PedidoDetalle'))
 const Reportes = lazy(() => import('./features/reportes/Reportes'))
+const EntrarPlazoleta = lazy(() => import('./features/plazoleta/EntrarPlazoleta'))
+const RegistroPlazoleta = lazy(() => import('./features/plazoleta/RegistroPlazoleta'))
+const LayoutPlazoleta = lazy(() => import('./features/plazoleta/LayoutPlazoleta'))
+const Locales = lazy(() => import('./features/plazoleta/Locales'))
+const MesasPlazoleta = lazy(() => import('./features/plazoleta/MesasPlazoleta'))
+const QrPlazoleta = lazy(() => import('./features/plazoleta/QrPlazoleta'))
+const AjustesPlazoleta = lazy(() => import('./features/plazoleta/AjustesPlazoleta'))
 
 export default function App() {
   return (
@@ -53,7 +62,26 @@ export default function App() {
             <Route path="/finanzas" element={<Finanzas />} />
             <Route path="/clientes" element={<Clientes />} />
             <Route path="/ajustes" element={<Ajustes />} />
-            <Route path="/ajustes/qr" element={<QrImprimibles />} />
+            <Route path="/ajustes/qr" element={<QrDelLocal />} />
+          </Route>
+
+          {/* El lote: otra sesión y otro token, aparte de la del restaurante. */}
+          <Route element={<SesionPlazoleta><Outlet /></SesionPlazoleta>}>
+            <Route
+              path="/plazoleta/entrar"
+              element={<InvitadoPlazoleta><EntrarPlazoleta /></InvitadoPlazoleta>}
+            />
+            <Route
+              path="/plazoleta/registro"
+              element={<InvitadoPlazoleta><RegistroPlazoleta /></InvitadoPlazoleta>}
+            />
+
+            <Route element={<ProtegidaPlazoleta><LayoutPlazoleta /></ProtegidaPlazoleta>}>
+              <Route path="/plazoleta" element={<Locales />} />
+              <Route path="/plazoleta/mesas" element={<MesasPlazoleta />} />
+              <Route path="/plazoleta/mesas/qr" element={<QrPlazoleta />} />
+              <Route path="/plazoleta/ajustes" element={<AjustesPlazoleta />} />
+            </Route>
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -101,6 +129,24 @@ function SoloInvitados({ children }: { children: ReactNode }) {
 
   if (cargando) return <Esperando />
   if (sesion) return <Navigate to="/" replace />
+
+  return <>{children}</>
+}
+
+function ProtegidaPlazoleta({ children }: { children: ReactNode }) {
+  const { sesion, cargando } = useSesionPlazoleta()
+
+  if (cargando) return <Esperando />
+  if (!sesion) return <Navigate to="/plazoleta/entrar" replace />
+
+  return <>{children}</>
+}
+
+function InvitadoPlazoleta({ children }: { children: ReactNode }) {
+  const { sesion, cargando } = useSesionPlazoleta()
+
+  if (cargando) return <Esperando />
+  if (sesion) return <Navigate to="/plazoleta" replace />
 
   return <>{children}</>
 }

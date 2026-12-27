@@ -245,3 +245,60 @@ export type PaginadoResource<T> = {
 
 /** Paginación directa del modelo: /inventory/movements. */
 export type Paginado<T> = { data: T[] } & Contadores
+
+// ── Plazoleta: el panel del administrador del lote ──────────────────────────
+
+/** GET y PUT /plazoleta. */
+export type Plazoleta = {
+  id: number
+  name: string
+  slug: string
+  /** El código con el que un local se registra dentro del lote. */
+  join_code: string
+  currency: string
+  timezone: string
+  logo_url: string | null
+  brand_color: string | null
+  cover_url: string | null
+  address: string | null
+  city: string | null
+  country: string
+  table_code_required: boolean
+  waiter_confirm: boolean
+  staff_cross_orders: boolean
+}
+
+export type AdminPlazoleta = {
+  id: number
+  name: string
+  email: string
+}
+
+/** Respuesta de /plazoleta/me; el registro y el login traen además `token`. */
+export type SesionPlazoletaApi = {
+  admin: AdminPlazoleta
+  food_court: Pick<
+    Plazoleta,
+    'id' | 'name' | 'slug' | 'join_code' | 'currency' | 'timezone' | 'logo_url'
+  >
+}
+
+/** GET /plazoleta/locales: lo único que el lote ve de cada local. */
+export type LocalDePlazoleta = {
+  id: number
+  name: string
+  slug: string
+  logo_url: string | null
+  brand_color: string | null
+  is_active: boolean
+  created_at: string
+}
+
+/** Mesa compartida: sin zonas, pedidos ni totales, que son de cada local. */
+export type MesaDePlazoleta = {
+  id: number
+  number: string
+  capacity: number
+  status: EstadoMesa
+  qr_code: string
+}

@@ -200,7 +200,7 @@ export default function PanelLocal() {
   )
 }
 
-function Interruptor({
+export function Interruptor({
   etiqueta,
   ayuda,
   activo,
@@ -251,7 +251,7 @@ function Interruptor({
  * previa al lado: sin ella, elegir un color aquí es dispararle a ciegas a la
  * única pantalla que ve quien paga.
  */
-function PanelMarca({
+export function PanelMarca({
   color,
   onColor,
   nombre,
