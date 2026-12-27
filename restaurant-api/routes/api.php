@@ -31,7 +31,9 @@ use App\Http\Controllers\Api\WhatsappController;
 // del local dejaban sin cupo a los pedidos y hasta al login del personal.
 
 // Alta de un restaurante nuevo. Límite por hora: crea datos sin autenticar.
-Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:3,60,registro');
+// Diez y no tres: los locales de una plazoleta se dan de alta el mismo día y
+// desde el mismo wifi.
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:10,60,registro');
 
 // Límite estricto: el login es el blanco natural de un ataque de fuerza bruta.
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');

@@ -90,6 +90,8 @@ export type Restaurante = {
   /** Hex del que la carta pública deriva su paleta. Null = paleta por defecto. */
   brand_color: string | null
   cover_url: string | null
+  /** La plazoleta a la que pertenece el local. Null en un restaurante suelto. */
+  food_court: { id: number; name: string; slug: string } | null
   plan: Plan
 }
 

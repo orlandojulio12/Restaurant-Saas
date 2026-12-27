@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\FoodCourt;
 use App\Models\Plan;
 use App\Models\Restaurant;
 use App\Models\RestaurantSetting;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -43,6 +45,9 @@ class AuthController extends Controller
             'country'         => ['nullable', 'string', 'max:60'],
             'currency'        => ['nullable', 'string', 'max:10'],
             'timezone'        => ['nullable', 'string', 'max:50', 'timezone'],
+            // Lo dicta el administrador del lote: el local nace dentro de su
+            // plazoleta.
+            'food_court_code' => ['nullable', 'string', 'max:20'],
 
             'admin_name'      => ['required', 'string', 'max:100'],
             'email'           => ['required', 'email', 'max:150'],
@@ -57,9 +62,14 @@ class AuthController extends Controller
             ], 503);
         }
 
-        $user = DB::transaction(function () use ($data, $plan) {
+        $plazoleta = empty($data['food_court_code'])
+            ? null
+            : $this->plazoletaDelCodigo($data['food_court_code']);
+
+        $user = DB::transaction(function () use ($data, $plan, $plazoleta) {
             $restaurant = Restaurant::create([
                 'plan_id'         => $plan->id,
+                'food_court_id'   => $plazoleta?->id,
                 'name'            => $data['restaurant_name'],
                 'slug'            => $data['slug'] ?? $this->slugDisponible($data['restaurant_name']),
                 'phone'           => $data['phone'] ?? null,
@@ -67,8 +77,10 @@ class AuthController extends Controller
                 'address'         => $data['address'] ?? null,
                 'city'            => $data['city'] ?? null,
                 'country'         => $data['country']  ?? 'CO',
-                'currency'        => $data['currency'] ?? 'COP',
-                'timezone'        => $data['timezone'] ?? 'America/Bogota',
+                // En un lote las mesas y la cuenta son compartidas: un local con
+                // otra moneda u otro corte del día descuadraría la suma.
+                'currency'        => $plazoleta?->currency ?? $data['currency'] ?? 'COP',
+                'timezone'        => $plazoleta?->timezone ?? $data['timezone'] ?? 'America/Bogota',
                 'is_active'       => true,
             ]);
 
@@ -90,7 +102,7 @@ class AuthController extends Controller
             ]);
         });
 
-        $user->load('restaurant.plan');
+        $user->load(['restaurant.plan', 'restaurant.foodCourt']);
         $user->update(['last_login_at' => now()]);
 
         return response()->json(
@@ -116,7 +128,7 @@ class AuthController extends Controller
             $restaurantId = Restaurant::where('slug', $request->restaurant_slug)->value('id');
         }
 
-        $query = User::with(['restaurant.plan'])->where('email', $request->email);
+        $query = User::with(['restaurant.plan', 'restaurant.foodCourt'])->where('email', $request->email);
 
         if ($restaurantId) {
             $query->where('restaurant_id', $restaurantId);
@@ -162,7 +174,7 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        $user = $request->user()->load(['restaurant.plan']);
+        $user = $request->user()->load(['restaurant.plan', 'restaurant.foodCourt']);
 
         return response()->json($this->sesion($user, null));
     }
@@ -179,6 +191,8 @@ class AuthController extends Controller
      */
     private function sesion(User $user, ?string $token): array
     {
+        $plazoleta = $user->restaurant->foodCourt;
+
         $payload = [
             'user' => [
                 'id'            => $user->id,
@@ -195,6 +209,13 @@ class AuthController extends Controller
                 'currency' => $user->restaurant->currency,
                 'timezone' => $user->restaurant->timezone,
                 'logo_url' => $user->restaurant->logo_url,
+                // Null en un restaurante suelto. Sin join_code: ese lo reparte
+                // el administrador del lote.
+                'food_court' => $plazoleta ? [
+                    'id'   => $plazoleta->id,
+                    'name' => $plazoleta->name,
+                    'slug' => $plazoleta->slug,
+                ] : null,
                 'plan'     => [
                     'name'           => $user->restaurant->plan->name,
                     'display_name'   => $user->restaurant->plan->display_name,
@@ -207,6 +228,27 @@ class AuthController extends Controller
         ];
 
         return $token ? ['token' => $token, ...$payload] : $payload;
+    }
+
+    /**
+     * La plazoleta activa a la que corresponde un código.
+     *
+     * Se escribe a mano tras oírlo de viva voz, así que no se exigen mayúsculas.
+     * Un código de una plazoleta apagada responde igual que uno inventado.
+     */
+    private function plazoletaDelCodigo(string $codigo): FoodCourt
+    {
+        $plazoleta = FoodCourt::where('join_code', Str::upper(trim($codigo)))
+            ->where('is_active', true)
+            ->first();
+
+        if (!$plazoleta) {
+            throw ValidationException::withMessages([
+                'food_court_code' => 'Ese código de plazoleta no existe.',
+            ]);
+        }
+
+        return $plazoleta;
     }
 
     /**

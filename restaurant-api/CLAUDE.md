@@ -84,7 +84,10 @@ No hay Global Scopes ni Policies; la verificación es manual en cada método.
 servicio: crea el restaurante, su primer usuario admin y los ajustes iniciales en
 una transacción, y devuelve un token para entrar sin iniciar sesión aparte. Plan
 `free` por defecto; el slug se deriva del nombre y admite sufijo si está ocupado.
-Ruta pública, 3 altas por hora.
+Ruta pública, 10 altas por hora (los locales de un lote se registran el mismo día
+desde el mismo wifi). Con `food_court_code` (opcional) el local nace dentro de esa
+plazoleta y hereda su `currency` y `timezone`, ignorando las del body; la sesión
+trae `restaurant.food_court` (`{id, name, slug}` o `null`).
 
 - `POST /api/auth/login` acepta `email` + `password`, y opcionalmente `restaurant_id` o
   `restaurant_slug` (el email es único **por restaurante**, no global: `unique(email, restaurant_id)`).
