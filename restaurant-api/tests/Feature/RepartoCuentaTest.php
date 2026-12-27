@@ -68,6 +68,11 @@ class RepartoCuentaTest extends TestCase
             'name' => 'Cajero', 'email' => 'caja@test.com',
             'password' => 'password', 'role' => 'cashier',
         ]);
+
+        // El código de la mesa se prueba en CodigoMesaTest; aquí estorba.
+        RestaurantSetting::create([
+            'restaurant_id' => $this->restaurant->id, 'key_name' => 'qr_table_code', 'value' => '0',
+        ]);
     }
 
     // ── El reparto, tal como lo ve el comensal ──────────────────────────────

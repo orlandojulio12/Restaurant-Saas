@@ -33,6 +33,8 @@ class TableStatusUpdated implements ShouldBroadcast
             'table_id'     => $this->table->id,
             'table_number' => $this->table->number,
             'status'       => $this->table->status,
+            'call_type'    => $this->table->call_type,
+            'called_at'    => $this->table->called_at,
         ];
     }
 }

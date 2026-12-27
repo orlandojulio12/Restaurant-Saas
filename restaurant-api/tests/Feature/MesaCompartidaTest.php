@@ -70,6 +70,11 @@ class MesaCompartidaTest extends TestCase
         RestaurantSetting::create([
             'restaurant_id' => $this->restaurant->id, 'key_name' => 'qr_confirm', 'value' => '0',
         ]);
+
+        // El código de la mesa se prueba en CodigoMesaTest; aquí estorba.
+        RestaurantSetting::create([
+            'restaurant_id' => $this->restaurant->id, 'key_name' => 'qr_table_code', 'value' => '0',
+        ]);
     }
 
     public function test_dos_comensales_de_la_misma_mesa_crean_pedidos_separados(): void

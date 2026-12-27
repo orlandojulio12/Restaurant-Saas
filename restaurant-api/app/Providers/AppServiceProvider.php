@@ -5,7 +5,11 @@ namespace App\Providers;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Tag;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -46,9 +50,25 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->limitesPorMesa();
+
         Scramble::configure()->withDocumentTransformers(function (OpenApi $document) {
             $document->tags = $this->tagsOrdenados($document);
         });
+    }
+
+    /**
+     * Cupos de las rutas de la mesa, por IP y QR: las mesas comparten el wifi
+     * del local y por IP sola se gastarían el cupo unas a otras.
+     */
+    private function limitesPorMesa(): void
+    {
+        foreach (['abrir-mesa' => 10, 'llamar-mesero' => 6] as $nombre => $porMinuto) {
+            // En minúsculas porque MySQL encuentra el QR sin distinguirlas:
+            // cambiarlas no puede estrenar cupo.
+            RateLimiter::for($nombre, fn(Request $request) => Limit::perMinute($porMinuto)
+                ->by($request->ip() . '|' . Str::lower((string) $request->route('qrCode'))));
+        }
     }
 
     /**

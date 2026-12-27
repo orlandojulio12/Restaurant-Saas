@@ -208,6 +208,7 @@ export type Ajustes = {
     print_kitchen: boolean
     notify_sound: boolean
     qr_confirm: boolean
+    qr_table_code: boolean
   }
 }
 
@@ -287,4 +288,12 @@ export const gestionAjustes = {
       : (await api.post<Usuario>('/users', datos)).data,
 
   borrarUsuario: async (id: number) => api.delete(`/users/${id}`),
+}
+
+/** Sala: lo que se hace sobre una mesa desde el plano. */
+export const gestionSala = {
+  atender: async (id: number) => (await api.post<Mesa>(`/tables/${id}/atender`)).data,
+
+  reiniciarCodigo: async (id: number) =>
+    (await api.post<Mesa>(`/tables/${id}/reiniciar-codigo`)).data,
 }
