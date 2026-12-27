@@ -30,6 +30,10 @@ type Props = {
   volver: { a: string; texto: string }
   /** La sección donde se crean las mesas, para cuando no hay ninguna. */
   dondeCrearlas: string
+  /** El texto bajo el título. Por defecto, el de un restaurante. */
+  introduccion?: string
+  /** Advertencia para quien imprime; no sale en el papel. */
+  aviso?: string
 }
 
 export default function QrImprimibles({
@@ -39,6 +43,8 @@ export default function QrImprimibles({
   titulo,
   volver,
   dondeCrearlas,
+  introduccion = 'Imprime, recorta y pega uno en cada mesa. El cliente lo escanea y ve tu carta.',
+  aviso,
 }: Props) {
   const navegar = useNavigate()
   const [tamano, setTamano] = useState<Tamano>('normal')
@@ -99,9 +105,14 @@ export default function QrImprimibles({
           </button>
 
           <h1 className="text-2xl font-bold text-piedra-900">Códigos QR de las mesas</h1>
-          <p className="mt-1 text-sm text-piedra-500">
-            Imprime, recorta y pega uno en cada mesa. El cliente lo escanea y ve tu carta.
-          </p>
+          <p className="mt-1 text-sm text-piedra-500">{introduccion}</p>
+
+          {aviso && (
+            <p className="mt-3 rounded-lg border border-piedra-300 bg-piedra-100 px-3 py-2 text-sm
+                          font-semibold text-piedra-800">
+              {aviso}
+            </p>
+          )}
 
           {mesas.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-piedra-300 p-6 text-center

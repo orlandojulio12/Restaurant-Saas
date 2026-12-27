@@ -123,7 +123,7 @@ pero todavía no se aplican.
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **396 tests** en el
+Backend y panel completos y verificados de punta a punta. **402 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Antes de producción

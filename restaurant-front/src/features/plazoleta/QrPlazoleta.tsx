@@ -26,6 +26,8 @@ export default function QrPlazoleta() {
       titulo={sesion!.food_court.name}
       volver={{ a: '/plazoleta/mesas', texto: '← Volver a mesas' }}
       dondeCrearlas="Mesas"
+      introduccion="Imprime, recorta y pega uno en cada mesa. Al escanearlo, el cliente verá las cartas de todos los locales."
+      aviso="La carta del lote llega pronto: si pegas los QR hoy, todavía llevan a la portada."
     />
   )
 }

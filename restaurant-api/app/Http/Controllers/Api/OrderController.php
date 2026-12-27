@@ -16,6 +16,7 @@ use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -96,6 +97,14 @@ class OrderController extends Controller
         ]);
 
         $restaurantId = (int) $request->input('restaurant_id');
+
+        // La mesa llega del cliente: sin esto, con un id ajeno el pedido caería
+        // en la cuenta de otro local o en una mesa de plazoleta. La fase 3 lo
+        // relajará a User::puedeAtenderMesa para las mesas compartidas.
+        if (isset($data['table_id'])
+            && !RestaurantTable::where('restaurant_id', $restaurantId)->whereKey($data['table_id'])->exists()) {
+            throw ValidationException::withMessages(['table_id' => 'Esa mesa no es de este local.']);
+        }
 
         if ($error = $this->validarPedido($data, $restaurantId)) {
             return $error;

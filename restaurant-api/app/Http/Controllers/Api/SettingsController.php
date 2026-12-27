@@ -74,12 +74,12 @@ class SettingsController extends Controller
             'country'         => ['nullable', 'string', 'max:60'],
             'currency'        => ['nullable', 'string', 'max:10'],
             'timezone'        => ['nullable', 'string', 'max:50', 'timezone'],
-            'logo_url'        => ['nullable', 'string', 'max:500'],
+            // Sin logo_url ni cover_url: con una URL escrita a mano, la
+            // siguiente subida borraría el archivo de otro.
             'logo'            => ['nullable', 'image', 'max:5120'],
             // Marca de la carta pública. El hex se valida entero: de él se
             // deriva la paleta del menú, y un valor raro rompería el render.
             'brand_color'     => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'cover_url'       => ['nullable', 'string', 'max:500'],
             'cover'           => ['nullable', 'image', 'max:5120'],
 
             'settings'                 => ['sometimes', 'array'],
@@ -95,7 +95,7 @@ class SettingsController extends Controller
             $campos = collect($data)
                 ->only([
                     'name', 'phone', 'whatsapp_number', 'address', 'city', 'country',
-                    'currency', 'timezone', 'logo_url', 'brand_color', 'cover_url',
+                    'currency', 'timezone', 'brand_color',
                 ])
                 ->all();
 
@@ -118,7 +118,9 @@ class SettingsController extends Controller
                 $restaurant->update($campos);
 
                 foreach ($reemplazadas as $anterior) {
-                    $this->images->delete($anterior);
+                    if ($this->esPropia($restaurant, $anterior)) {
+                        $this->images->delete($anterior);
+                    }
                 }
             }
 
@@ -147,6 +149,15 @@ class SettingsController extends Controller
                 array_fill_keys($enviados, 'La moneda y el horario los pone la plazoleta.')
             );
         }
+    }
+
+    /** Solo se borra lo que está en las carpetas de este restaurante. */
+    private function esPropia(Restaurant $restaurant, ?string $url): bool
+    {
+        return $url !== null
+            && (str_contains($url, "/storage/logos/{$restaurant->id}/")
+                || str_contains($url, "/storage/covers/{$restaurant->id}/"))
+            && !str_contains($url, '..');
     }
 
     private function payload(Restaurant $restaurant): array

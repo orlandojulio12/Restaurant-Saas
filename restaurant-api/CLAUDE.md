@@ -25,7 +25,7 @@ restaurant-api/
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
     ├── database/migrations/  37 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        37 archivos en Feature · 396 tests en total
+    ├── tests/Feature/        38 archivos en Feature · 402 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -95,6 +95,14 @@ mesa junta pedidos de otros locales. La usan ver, `orders`, `atender` y
 `reiniciar-codigo`; editar y borrar siguen siendo solo del dueño de la mesa. Y un
 local de plazoleta no crea mesas: `POST /tables` responde 422 «Las mesas de este
 local son de la plazoleta.».
+
+**Crear un pedido desde el panel solo admite una mesa propia.** `POST /orders` con
+un `table_id` de otro restaurante o de la plazoleta da 422 en `table_id` («Esa
+mesa no es de este local.»). La fase 3 lo relajará a `puedeAtenderMesa()`.
+
+**Las imágenes de `PUT /settings` solo se suben como archivo** (`logo`, `cover`):
+`logo_url` y `cover_url` se ignoran, y al reemplazar solo se borra lo que está en
+`logos/{id}/` o `covers/{id}/` de ese restaurante.
 
 ## Autenticación
 
@@ -539,7 +547,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **396 tests, 1638 aserciones**
+Los 25 controladores están implementados. Cobertura: **402 tests, 1659 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
