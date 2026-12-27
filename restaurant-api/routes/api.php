@@ -6,6 +6,9 @@ use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\Plazoleta\AuthController as PlazoletaAuthController;
+use App\Http\Controllers\Api\Plazoleta\LocalController as PlazoletaLocalController;
+use App\Http\Controllers\Api\Plazoleta\MesaController as PlazoletaMesaController;
+use App\Http\Controllers\Api\Plazoleta\PlazoletaController;
 use App\Http\Controllers\Api\TableController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
@@ -78,6 +81,19 @@ Route::post('/webhook/whatsapp', [WhatsappController::class, 'webhook'])->middle
 Route::middleware(['auth:sanctum', 'food_court.scope'])->prefix('plazoleta')->group(function () {
     Route::get('/me',      [PlazoletaAuthController::class, 'me']);
     Route::post('/logout', [PlazoletaAuthController::class, 'logout']);
+
+    // Ajustes del lote y su código
+    Route::get('/',        [PlazoletaController::class, 'show']);
+    Route::put('/',        [PlazoletaController::class, 'update']);
+    Route::post('/codigo', [PlazoletaController::class, 'regenerarCodigo']);
+
+    // Locales y mesas compartidas
+    Route::get('/locales',                 [PlazoletaLocalController::class, 'index']);
+    Route::delete('/locales/{restaurant}', [PlazoletaLocalController::class, 'destroy']);
+    Route::get('/mesas',           [PlazoletaMesaController::class, 'index']);
+    Route::post('/mesas',          [PlazoletaMesaController::class, 'store']);
+    Route::put('/mesas/{mesa}',    [PlazoletaMesaController::class, 'update']);
+    Route::delete('/mesas/{mesa}', [PlazoletaMesaController::class, 'destroy']);
 });
 
 Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {

@@ -108,6 +108,26 @@ que no filtra nada— y el cliente repite la petición con `restaurant_slug`.
 `spatie/laravel-permission` sigue instalado y su migración corre, pero **no se usa**: `User`
 no tiene el trait `HasRoles` y no hay filas en `model_has_roles`. Se puede desinstalar.
 
+## Panel de la plazoleta (`/api/plazoleta`)
+
+Una plazoleta agrupa locales independientes que comparten mesas. Su administrador
+es una cuenta aparte (`food_court_admins`): entra por
+`POST /api/auth/plazoleta/register|login` y su grupo usa `auth:sanctum` +
+`food_court.scope`, que saca `food_court_id` del token. **Nunca ve ventas, pedidos
+ni caja de los locales.**
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /me`, `POST /logout` | la sesión |
+| `GET /`, `PUT /` | datos, marca y reglas (`table_code_required`, `waiter_confirm`, `staff_cross_orders`). `currency`, `timezone` y `slug` no se editan |
+| `POST /codigo` | `join_code` nuevo; el viejo deja de servir y nadie sale |
+| `GET /locales` | `id, name, slug, logo_url, brand_color, is_active, created_at` |
+| `DELETE /locales/{restaurant}` | lo saca (204); 409 con pedidos abiertos en mesas del lote |
+| `GET\|POST /mesas`, `PUT\|DELETE /mesas/{mesa}` | mesas compartidas, sin límite de plan; 409 al borrar una con pedidos abiertos |
+
+Un local o una mesa de otra plazoleta dan **404**, no 403. Las imágenes van en
+`multipart/form-data` con `POST` + `_method=PUT`.
+
 ## WebSockets (Reverb)
 
 Canal privado único parametrizado, autorizado en `routes/channels.php`:
