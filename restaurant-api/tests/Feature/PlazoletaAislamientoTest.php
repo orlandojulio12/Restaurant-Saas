@@ -149,6 +149,51 @@ class PlazoletaAislamientoTest extends TestCase
         $this->getJson('/api/_prueba-plazoleta')->assertForbidden();
     }
 
+    public function test_la_cocina_de_un_local_no_opera_mesas_de_la_plazoleta(): void
+    {
+        // Verlas le enseñaría los pedidos de los otros locales.
+        Sanctum::actingAs($this->usuario($this->adminDeLocalA->restaurant, 'kitchen'));
+        $this->assertMesaCerrada();
+    }
+
+    public function test_la_cocina_de_un_restaurante_suelto_sigue_viendo_sus_mesas(): void
+    {
+        $restaurant = $this->adminSuelto->restaurant;
+        $mesa = RestaurantTable::create([
+            'restaurant_id' => $restaurant->id, 'number' => '1', 'qr_code' => (string) Str::uuid(),
+        ]);
+
+        Sanctum::actingAs($this->usuario($restaurant, 'kitchen'));
+        $this->getJson("/api/tables/{$mesa->id}")->assertOk();
+    }
+
+    public function test_el_administrador_del_lote_no_escucha_canales_de_restaurantes(): void
+    {
+        // En pruebas el broadcaster es el nulo, que autoriza sin preguntar: se
+        // cambia por uno que firma de verdad y se le registran los canales.
+        config([
+            'broadcasting.default'                   => 'reverb',
+            'broadcasting.connections.reverb.key'    => 'clave',
+            'broadcasting.connections.reverb.secret' => 'secreto',
+            'broadcasting.connections.reverb.app_id' => '1',
+        ]);
+        require base_path('routes/channels.php');
+
+        $escuchar = fn (string $canal) => $this->postJson('/api/broadcasting/auth', [
+            'socket_id' => '1.1', 'channel_name' => "private-{$canal}",
+        ]);
+
+        // Sin restaurant_id, (int) null es 0: coincidiría con "0" o con
+        // cualquier texto que no sea un número.
+        Sanctum::actingAs($this->adminDeLote);
+        $escuchar('restaurant.0.tables')->assertForbidden();
+        $escuchar('restaurant.x.tables')->assertForbidden();
+        $escuchar('restaurant..tables')->assertForbidden();
+
+        Sanctum::actingAs($this->meseroSuelto);
+        $escuchar("restaurant.{$this->meseroSuelto->restaurant_id}.tables")->assertOk();
+    }
+
     private function assertMesaCerrada(): void
     {
         $mesa = "/api/tables/{$this->mesaDePlazoleta->id}";
