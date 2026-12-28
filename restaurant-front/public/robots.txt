@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /$
+Allow: /registro
+Allow: /m/
+Allow: /assets/
+Allow: /fotos/
+Disallow: /api/
+Disallow: /ajustes
+Disallow: /inicio
+Disallow: /pedidos
+Disallow: /mesas
+Disallow: /cocina

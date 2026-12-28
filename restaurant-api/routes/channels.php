@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 
 /*
@@ -14,5 +15,8 @@ use Illuminate\Support\Facades\Broadcast;
 */
 
 Broadcast::channel('restaurant.{restaurantId}.{scope}', function ($user, $restaurantId) {
-    return (int) $user->restaurant_id === (int) $restaurantId;
+    // Sin la comprobación, un token sin restaurant_id (el administrador del
+    // lote) valdría 0 y coincidiría con cualquier id que no fuera un número.
+    return $user instanceof User
+        && (int) $user->restaurant_id === (int) $restaurantId;
 });

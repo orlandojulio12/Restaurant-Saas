@@ -5,7 +5,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5173,
+    // `PORT` lo pone quien lanza la vista previa cuando el 5173 está ocupado.
+    port: Number(process.env.PORT) || 5173,
     proxy: {
       // Evita CORS en desarrollo: el front llama a /api y Vite lo reenvía.
       '/api': {

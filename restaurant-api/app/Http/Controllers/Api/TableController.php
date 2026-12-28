@@ -37,10 +37,13 @@ class TableController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $this->plans->assertRoomFor(
-            Restaurant::findOrFail($request->input('restaurant_id')),
-            'tables'
-        );
+        $restaurant = Restaurant::findOrFail($request->input('restaurant_id'));
+
+        if ($restaurant->esDePlazoleta()) {
+            return response()->json(['message' => 'Las mesas de este local son de la plazoleta.'], 422);
+        }
+
+        $this->plans->assertRoomFor($restaurant, 'tables');
 
         // number es string(20) en la base: admite "A1" o "Terraza-3", no solo
         // enteros. Y es único por restaurante.
@@ -67,14 +70,14 @@ class TableController extends Controller
 
     public function show(Request $request, RestaurantTable $table): JsonResponse
     {
-        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+        abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
         return $this->conPedidos($table);
     }
 
     public function update(Request $request, RestaurantTable $table): JsonResponse
     {
-        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+        $this->exigirMesaPropia($request, $table);
 
         $data = $request->validate([
             'zone_id'  => ['nullable', 'integer'],
@@ -95,7 +98,7 @@ class TableController extends Controller
 
     public function destroy(Request $request, RestaurantTable $table): JsonResponse
     {
-        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+        $this->exigirMesaPropia($request, $table);
         $table->delete();
 
         return response()->json(null, 204);
@@ -104,7 +107,7 @@ class TableController extends Controller
     /** El mesero atendió el aviso de la mesa. */
     public function attend(Request $request, RestaurantTable $table): JsonResponse
     {
-        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+        abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
         $this->sesion->atender($table);
 
@@ -114,12 +117,24 @@ class TableController extends Controller
     /** Borra el código: el siguiente que escanee abre la mesa de nuevo. */
     public function resetCode(Request $request, RestaurantTable $table): JsonResponse
     {
-        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+        abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
         $this->sesion->cerrar($table);
         event(new TableStatusUpdated($table));
 
         return $this->conPedidos($table);
+    }
+
+    /**
+     * Editar y borrar es cosa del dueño de la mesa: las de plazoleta las maneja
+     * el administrador del lote, aunque cualquier local las atienda.
+     */
+    private function exigirMesaPropia(Request $request, RestaurantTable $table): void
+    {
+        abort_if(
+            $table->restaurant_id === null || $table->restaurant_id !== $request->input('restaurant_id'),
+            403,
+        );
     }
 
     private function conPedidos(RestaurantTable $table): JsonResponse
@@ -133,7 +148,7 @@ class TableController extends Controller
 
     public function activeOrders(Request $request, RestaurantTable $table): JsonResponse
     {
-        abort_if($table->restaurant_id !== $request->input('restaurant_id'), 403);
+        abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
         $orders = Order::with(['items.additionals', 'user'])
             ->where('table_id', $table->id)

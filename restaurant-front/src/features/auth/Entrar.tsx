@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, interpretarError } from '../../api/client'
+import { useTitulo } from '../../lib/useTitulo'
+import Marco from './Marco'
 import { useSesion } from './SesionContext'
 
 type RestauranteElegible = { id: number; name: string; slug: string }
 
 export default function Entrar() {
+  useTitulo('Entrar')
+
   const { entrar } = useSesion()
   const navegar = useNavigate()
   const [params] = useSearchParams()
@@ -132,36 +136,6 @@ export default function Entrar() {
         </Link>
       </p>
     </Marco>
-  )
-}
-
-function Marco({
-  titulo,
-  bajada,
-  children,
-}: {
-  titulo: string
-  bajada: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-piedra-100 p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <div
-            className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl
-                       bg-marca-600 text-2xl"
-            aria-hidden
-          >
-            🍽️
-          </div>
-          <h1 className="text-2xl font-bold text-piedra-900">{titulo}</h1>
-          <p className="mt-1 text-sm text-piedra-500">{bajada}</p>
-        </div>
-
-        <div className="rounded-2xl border border-piedra-200 bg-white p-6 shadow-sm">{children}</div>
-      </div>
-    </div>
   )
 }
 

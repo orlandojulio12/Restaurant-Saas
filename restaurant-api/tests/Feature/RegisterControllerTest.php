@@ -188,6 +188,17 @@ class RegisterControllerTest extends TestCase
             ->assertJsonPath('restaurant.name', 'Segundo Local');
     }
 
+    public function test_el_login_guarda_la_fecha_de_entrada(): void
+    {
+        $this->alta()->assertCreated();
+        User::query()->update(['last_login_at' => null]);
+
+        $this->postJson('/api/auth/login', ['email' => 'ana@rincon.com', 'password' => 'secreto123'])
+            ->assertOk();
+
+        $this->assertNotNull(User::where('email', 'ana@rincon.com')->first()->last_login_at);
+    }
+
     public function test_con_dos_cuentas_una_contrasena_incorrecta_sigue_dando_401(): void
     {
         $this->alta()->assertCreated();

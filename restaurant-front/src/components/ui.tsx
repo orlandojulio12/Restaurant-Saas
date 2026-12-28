@@ -1,4 +1,5 @@
 import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react'
+import { motion } from 'motion/react'
 
 /**
  * Piezas compartidas de los paneles de gestión.
@@ -30,11 +31,16 @@ export function Hoja({
   }, [onCerrar])
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center"
       onClick={(e) => e.target === e.currentTarget && onCerrar()}
     >
-      <div
+      <motion.div
+        initial={{ y: 60, scale: 0.97 }}
+        animate={{ y: 0, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
         role="dialog"
         aria-label={titulo}
         className="flex max-h-[92dvh] w-full max-w-lg flex-col flotante rounded-t-2xl bg-white sm:rounded-2xl"
@@ -47,8 +53,8 @@ export function Hoja({
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
         {pie && <footer className="border-t border-piedra-200 p-4">{pie}</footer>}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }
 

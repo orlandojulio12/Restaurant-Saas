@@ -21,6 +21,7 @@ import { useCanalMesas } from './useCanalMesas'
 export default function Mesas() {
   const { sesion, puede } = useSesion()
   const moneda = sesion?.restaurante.currency ?? 'COP'
+  const plazoleta = sesion?.restaurante.food_court
   const clienteQuery = useQueryClient()
   const sonar = useAvisoSonoro()
 
@@ -35,6 +36,8 @@ export default function Mesas() {
     queryFn: async () => (await api.get<Mesa[]>('/tables')).data,
     // Se refresca sola: la mesa la puede ocupar otro mesero desde su móvil.
     refetchInterval: 20_000,
+    // Un local de plazoleta no tiene mesas propias que pedir.
+    enabled: !plazoleta,
   })
 
   const refrescar = () => clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
@@ -50,6 +53,21 @@ export default function Mesas() {
     return () => clearInterval(id)
   }, [])
 
+  // Hasta que exista la sala compartida. El pedido nuevo sigue a mano: la barra
+  // y lo de llevar no necesitan mesa.
+  if (plazoleta) {
+    return (
+      <div className="p-4 lg:p-6">
+        <Cabecera />
+        <div className="rounded-2xl border border-dashed border-piedra-300 p-10 text-center">
+          <p className="mx-auto max-w-sm font-semibold text-piedra-800">
+            Las mesas son de {plazoleta.name}. La sala compartida llega pronto.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   if (isLoading) return <Cargando />
   if (isError) return <Fallo onReintentar={refetch} />
 
@@ -59,22 +77,7 @@ export default function Mesas() {
 
   return (
     <div className="p-4 lg:p-6">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-piedra-900">Mesas</h1>
-          <p className="text-sm text-piedra-500">
-            {ocupadas} de {mesas.length} ocupadas
-          </p>
-        </div>
-
-        <Link
-          to="/pedidos/nuevo"
-          className="min-h-11 rounded-xl bg-marca-600 px-4 py-2.5 text-sm font-semibold
-                     text-white transition hover:bg-marca-700"
-        >
-          + Nuevo pedido
-        </Link>
-      </header>
+      <Cabecera resumen={`${ocupadas} de ${mesas.length} ocupadas`} />
 
       {fallo && (
         <div className="mb-4">
@@ -132,6 +135,25 @@ export default function Mesas() {
         </section>
       ))}
     </div>
+  )
+}
+
+function Cabecera({ resumen }: { resumen?: string }) {
+  return (
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-bold text-piedra-900">Mesas</h1>
+        {resumen && <p className="text-sm text-piedra-500">{resumen}</p>}
+      </div>
+
+      <Link
+        to="/pedidos/nuevo"
+        className="min-h-11 rounded-xl bg-marca-600 px-4 py-2.5 text-sm font-semibold
+                   text-white transition hover:bg-marca-700"
+      >
+        + Nuevo pedido
+      </Link>
+    </header>
   )
 }
 

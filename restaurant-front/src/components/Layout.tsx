@@ -1,6 +1,24 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState, type ComponentType } from 'react'
+import { motion, MotionConfig } from 'motion/react'
+import {
+  Armchair,
+  ChefHat,
+  Package,
+  ReceiptText,
+  UtensilsCrossed,
+  type LucideIcon,
+} from 'lucide-react'
+import { BookOpen } from './iconos/book-open'
+import { ChartColumn } from './iconos/chart-column'
+import { Ellipsis } from './iconos/ellipsis'
+import { LayoutDashboard } from './iconos/layout-dashboard'
+import { LogOut } from './iconos/log-out'
+import { Settings } from './iconos/settings'
+import { Users } from './iconos/users'
+import { Wallet } from './iconos/wallet'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useSesion } from '../features/auth/SesionContext'
+import { useTitulo } from '../lib/useTitulo'
 import type { Rol } from '../api/tipos'
 
 type Modulo = 'whatsapp' | 'inventory' | 'reports' | 'financials'
@@ -8,12 +26,25 @@ type Modulo = 'whatsapp' | 'inventory' | 'reports' | 'financials'
 type Entrada = {
   a: string
   texto: string
-  icono: string
+  /** Los de Animate UI se mueven al pasar por encima; los demás, con CSS. */
+  icono: ComponentType<{ size?: number; animate?: boolean; className?: string }>
   roles: Rol[]
   plan?: Modulo
   /** En móvil solo caben unas pocas; el resto va al menú "Más". */
   principal?: boolean
 }
+
+/** Los de lucide no se animan: se les quita `animate` para que no llegue al SVG. */
+function quieto(Icono: LucideIcon) {
+  return function IconoQuieto({ size, className }: { size?: number; animate?: boolean; className?: string }) {
+    return <Icono size={size} className={className} />
+  }
+}
+
+const ArmchairFijo = quieto(Armchair)
+const ReceiptTextFijo = quieto(ReceiptText)
+const ChefHatFijo = quieto(ChefHat)
+const PackageFijo = quieto(Package)
 
 /*
   Cada rol ve solo lo suyo. No es cosmético: un panel con ocho opciones
@@ -21,16 +52,16 @@ type Entrada = {
   o en sala eso se paga en segundos por pedido.
 */
 const MENU: Entrada[] = [
-  { a: '/inicio', texto: 'Inicio', icono: '📈', roles: ['admin'], principal: true },
-  { a: '/mesas', texto: 'Mesas', icono: '🪑', roles: ['admin', 'waiter', 'cashier'], principal: true },
-  { a: '/pedidos', texto: 'Pedidos', icono: '🧾', roles: ['admin', 'waiter', 'cashier'], principal: true },
-  { a: '/cocina', texto: 'Cocina', icono: '👨‍🍳', roles: ['admin', 'kitchen'], principal: true },
-  { a: '/menu', texto: 'Menú', icono: '📖', roles: ['admin'], principal: true },
-  { a: '/inventario', texto: 'Inventario', icono: '📦', roles: ['admin'], plan: 'inventory' },
-  { a: '/reportes', texto: 'Reportes', icono: '📊', roles: ['admin'], plan: 'reports' },
-  { a: '/finanzas', texto: 'Finanzas', icono: '💰', roles: ['admin'], plan: 'financials' },
-  { a: '/clientes', texto: 'Clientes', icono: '👥', roles: ['admin', 'cashier'] },
-  { a: '/ajustes', texto: 'Ajustes', icono: '⚙️', roles: ['admin'] },
+  { a: '/inicio', texto: 'Inicio', icono: LayoutDashboard, roles: ['admin'], principal: true },
+  { a: '/mesas', texto: 'Mesas', icono: ArmchairFijo, roles: ['admin', 'waiter', 'cashier'], principal: true },
+  { a: '/pedidos', texto: 'Pedidos', icono: ReceiptTextFijo, roles: ['admin', 'waiter', 'cashier'], principal: true },
+  { a: '/cocina', texto: 'Cocina', icono: ChefHatFijo, roles: ['admin', 'kitchen'], principal: true },
+  { a: '/menu', texto: 'Menú', icono: BookOpen, roles: ['admin'], principal: true },
+  { a: '/inventario', texto: 'Inventario', icono: PackageFijo, roles: ['admin'], plan: 'inventory' },
+  { a: '/reportes', texto: 'Reportes', icono: ChartColumn, roles: ['admin'], plan: 'reports' },
+  { a: '/finanzas', texto: 'Finanzas', icono: Wallet, roles: ['admin'], plan: 'financials' },
+  { a: '/clientes', texto: 'Clientes', icono: Users, roles: ['admin', 'cashier'] },
+  { a: '/ajustes', texto: 'Ajustes', icono: Settings, roles: ['admin'] },
 ]
 
 export default function Layout() {
@@ -50,6 +81,8 @@ export default function Layout() {
   const enBarra = visibles.length <= 5 ? visibles : visibles.slice(0, 4)
   const enMas = visibles.length <= 5 ? [] : visibles.slice(4)
 
+  useTitulo(MENU.find((e) => pathname.startsWith(e.a))?.texto)
+
   // La cocina va a pantalla completa: es una pantalla colgada que se mira de
   // lejos, y cualquier barra le roba sitio a lo único que importa.
   const sinMarco = pathname.startsWith('/cocina')
@@ -59,56 +92,34 @@ export default function Layout() {
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-dvh bg-piedra-50">
       {/* Lateral en escritorio */}
-      <aside
-        className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-piedra-200
-                   bg-white lg:flex"
-      >
+      <aside className="brasas fixed inset-y-0 left-0 hidden w-60 flex-col text-white lg:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-marca-600 text-lg">
-            🍽️
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-marca-600">
+            <UtensilsCrossed size={20} aria-hidden />
           </span>
-          <span className="truncate font-bold text-piedra-900">
-            {sesion?.restaurante.name}
-          </span>
+          <span className="truncate font-bold">{sesion?.restaurante.name}</span>
         </div>
 
-        <nav className="flex-1 space-y-0.5 px-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3">
           {visibles.map((e) => (
-            <NavLink
-              key={e.a}
-              to={e.a}
-              className={({ isActive }) =>
-                [
-                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
-                  isActive
-                    ? 'bg-marca-50 text-marca-800'
-                    : 'text-piedra-600 hover:bg-piedra-100 hover:text-piedra-900',
-                ].join(' ')
-              }
-            >
-              <span aria-hidden className="text-base">
-                {e.icono}
-              </span>
-              {e.texto}
-            </NavLink>
+            <EnlaceLateral key={e.a} entrada={e} />
           ))}
         </nav>
 
-        <div className="border-t border-piedra-200 p-3">
+        <div className="border-t border-white/10 p-3">
           <div className="px-2 pb-2">
-            <p className="truncate text-sm font-semibold text-piedra-800">
-              {sesion?.usuario.name}
-            </p>
-            <p className="text-xs text-piedra-500">{etiquetaRol(sesion?.usuario.role)}</p>
+            <p className="truncate text-sm font-semibold">{sesion?.usuario.name}</p>
+            <p className="text-xs text-piedra-300">{etiquetaRol(sesion?.usuario.role)}</p>
           </div>
           <button
             onClick={salir}
-            className="min-h-11 w-full rounded-lg px-2 text-left text-sm font-medium
-                       text-piedra-600 transition hover:bg-piedra-100"
+            className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-sm font-medium
+                       text-piedra-200 transition hover:bg-white/10"
           >
-            Cerrar sesión
+            <LogOut size={18} aria-hidden /> Cerrar sesión
           </button>
         </div>
       </aside>
@@ -130,7 +141,18 @@ export default function Layout() {
       </header>
 
       <main className="pb-24 lg:ml-60 lg:pb-0">
-        <Outlet />
+        {/* Cada pantalla entra subiendo un poco. Sin animación de salida: en
+            sala, esperar a que se vaya la anterior es tiempo perdido. */}
+        <motion.div
+          key={pathname}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+        >
+          <Suspense fallback={<div className="m-4 h-64 animate-pulse rounded-3xl bg-piedra-200" />}>
+            <Outlet />
+          </Suspense>
+        </motion.div>
       </main>
 
       {/* Barra inferior: al alcance del pulgar, que es como se usa esto de pie
@@ -153,10 +175,17 @@ export default function Layout() {
               ].join(' ')
             }
           >
-            <span aria-hidden className="text-xl leading-none">
-              {e.icono}
-            </span>
-            {e.texto}
+            {({ isActive }) => (
+              <>
+                <span aria-hidden className="relative flex h-7 w-12 items-center justify-center">
+                  {isActive && (
+                    <motion.span layoutId="barra-activa" className="absolute inset-0 rounded-full bg-marca-100" />
+                  )}
+                  <e.icono size={20} animate={isActive} className="relative" />
+                </span>
+                {e.texto}
+              </>
+            )}
           </NavLink>
         ))}
 
@@ -171,8 +200,8 @@ export default function Layout() {
                             : 'text-piedra-500'
                         }`}
           >
-            <span aria-hidden className="text-xl leading-none">
-              ⋯
+            <span aria-hidden className="flex h-7 items-center">
+              <Ellipsis size={20} />
             </span>
             Más
           </button>
@@ -184,11 +213,14 @@ export default function Layout() {
           className="fixed inset-0 z-30 flex items-end bg-black/40 lg:hidden"
           onClick={() => setMasAbierto(false)}
         >
-          <div
+          <motion.div
             role="dialog"
             aria-label="Más secciones"
             onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-2xl bg-white p-4 pb-6"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+            className="w-full rounded-t-3xl bg-white p-4 pb-6"
           >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-piedra-300" aria-hidden />
 
@@ -205,9 +237,7 @@ export default function Layout() {
                       ].join(' ')
                     }
                   >
-                    <span aria-hidden className="text-2xl leading-none">
-                      {e.icono}
-                    </span>
+                    <e.icono size={24} />
                     {e.texto}
                   </NavLink>
                 </li>
@@ -221,10 +251,44 @@ export default function Layout() {
             >
               Cerrar
             </button>
-          </div>
+          </motion.div>
         </div>
       )}
     </div>
+    </MotionConfig>
+  )
+}
+
+function EnlaceLateral({ entrada: { a, texto, icono: Icono } }: { entrada: Entrada }) {
+  const [encima, setEncima] = useState(false)
+
+  return (
+    <NavLink
+      to={a}
+      onMouseEnter={() => setEncima(true)}
+      onMouseLeave={() => setEncima(false)}
+      className={({ isActive }) =>
+        `group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
+          isActive ? 'text-noche-900' : 'text-piedra-200 hover:bg-white/10'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          {isActive && (
+            <motion.span
+              layoutId="lateral-activo"
+              className="absolute inset-0 rounded-xl bg-azafran"
+              transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+            />
+          )}
+          <span aria-hidden className="relative transition-transform group-hover:scale-110">
+            <Icono size={19} animate={encima} />
+          </span>
+          <span className="relative">{texto}</span>
+        </>
+      )}
+    </NavLink>
   )
 }
 

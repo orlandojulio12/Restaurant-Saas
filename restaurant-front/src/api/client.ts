@@ -63,7 +63,10 @@ export function interpretarError(error: unknown): FalloApi {
   const cuerpo = (data ?? {}) as Record<string, unknown>
 
   return {
-    mensaje: (cuerpo.message as string) ?? 'Ocurrió un error inesperado.',
+    // Un 502 llega sin cuerpo: es el proxy diciendo que la API no está.
+    mensaje:
+      (cuerpo.message as string) ??
+      (status >= 502 ? 'El servidor no responde. Inténtalo en un momento.' : 'Ocurrió un error inesperado.'),
     estado: status,
     campos: cuerpo.errors as Record<string, string[]> | undefined,
     esPlan: status === 403 && typeof cuerpo.feature === 'string',
@@ -84,10 +87,15 @@ export function interpretarError(error: unknown): FalloApi {
  * ese navegador —de alguien del personal que usó el mismo teléfono— provocaba
  * justo eso al arrancar la app.
  */
-const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/']
+// `/plazoleta` tiene sesión propia (clientePlazoleta): un token de restaurante
+// caducado no debe sacar de allí al administrador del lote.
+const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/', '/plazoleta']
 
 function enRutaPublica(): boolean {
-  return RUTAS_PUBLICAS.some((ruta) => window.location.pathname.startsWith(ruta))
+  // La portada se compara exacta: con `startsWith('/')` todo sería público.
+  const { pathname } = window.location
+
+  return pathname === '/' || RUTAS_PUBLICAS.some((ruta) => pathname.startsWith(ruta))
 }
 
 // Sesión caducada o revocada: al panel no le sirve seguir intentándolo.

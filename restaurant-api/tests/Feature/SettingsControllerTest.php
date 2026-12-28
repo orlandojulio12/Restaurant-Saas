@@ -169,6 +169,48 @@ class SettingsControllerTest extends TestCase
         Storage::disk('public')->assertMissing($path);
     }
 
+    public function test_no_acepta_urls_de_imagen_escritas_a_mano(): void
+    {
+        $this->putJson('/api/settings', [
+            'logo_url'  => '/storage/logos/999/ajeno.jpg',
+            'cover_url' => '/storage/food-courts/1/ajena.jpg',
+        ])->assertOk();
+
+        $this->assertNull($this->restaurant->fresh()->logo_url);
+        $this->assertNull($this->restaurant->fresh()->cover_url);
+    }
+
+    public function test_subir_una_imagen_no_borra_archivos_de_otro(): void
+    {
+        $propio = $this->restaurant->id;
+        $ajenos = [
+            'logos/999/ajeno.jpg',
+            "logos/{$propio}9/vecino.jpg",
+            'food-courts/1/lote.jpg',
+            'covers/999/ajena.jpg',
+        ];
+
+        foreach ($ajenos as $ajeno) {
+            Storage::disk('public')->put($ajeno, 'x');
+        }
+
+        // Directo en la base: es lo que pudo dejar un envío anterior al arreglo.
+        foreach ([
+            ["/storage/{$ajenos[0]}", "/storage/{$ajenos[2]}"],
+            ["/storage/{$ajenos[1]}", "/storage/logos/{$propio}/../../{$ajenos[3]}"],
+        ] as [$logo, $portada]) {
+            $this->restaurant->update(['logo_url' => $logo, 'cover_url' => $portada]);
+
+            $this->post('/api/settings', [
+                '_method' => 'PUT',
+                'logo'    => UploadedFile::fake()->image('logo.png'),
+                'cover'   => UploadedFile::fake()->image('portada.jpg'),
+            ], ['Accept' => 'application/json'])->assertOk();
+        }
+
+        Storage::disk('public')->assertExists($ajenos);
+    }
+
     public function test_guarda_el_color_y_la_portada_de_la_carta(): void
     {
         $response = $this->post('/api/settings', [

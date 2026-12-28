@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { AnimatePresence, motion, MotionConfig } from 'motion/react'
+import { useTitulo } from '../../lib/useTitulo'
 import FotoProducto from '../../components/FotoProducto'
 import { dinero } from '../../lib/formato'
 import { variablesDeMarca } from '../../lib/paleta'
@@ -233,6 +235,16 @@ export default function MenuPublico() {
   const [notaGeneral, setNotaGeneral] = useState('')
   const [tipo, setTipo] = useState<TipoPedidoQr>('dine_in')
   const [reciente, setReciente] = useState<number | null>(null)
+  // El "añadido" que confirma el toque: sin él, el plato desaparece en una
+  // barra que está al otro extremo de la pantalla.
+  const [aviso, setAviso] = useState<{ id: number; texto: string } | null>(null)
+
+  useEffect(() => {
+    if (!aviso) return
+
+    const t = setTimeout(() => setAviso(null), 1600)
+    return () => clearTimeout(t)
+  }, [aviso])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['menu-publico', slug, codigoMesa],
@@ -287,6 +299,8 @@ export default function MenuPublico() {
     // Reintentar un código rechazado o un bloqueo no lleva a nada.
     retry: (fallos, error) => fallos < 1 && falloDeMesa(error).tipo === 'otro',
   })
+
+  useTitulo(data && `Carta de ${data.restaurant.name}`)
 
   const moneda = data?.restaurant.currency ?? 'COP'
   const rondas = mesa?.orders ?? []
@@ -364,6 +378,7 @@ export default function MenuPublico() {
     )
 
     setConfigurando(null)
+    setAviso((a) => ({ id: (a?.id ?? 0) + 1, texto: producto.name }))
   }
 
   if (isLoading) return <Cargando />
@@ -384,6 +399,7 @@ export default function MenuPublico() {
   const sinMesa = !data.table
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       // Aquí es donde la carta deja de ser del producto y pasa a ser del
       // restaurante: estas variables sustituyen la paleta para todo lo que
@@ -445,6 +461,7 @@ export default function MenuPublico() {
                       producto={producto}
                       moneda={moneda}
                       deshabilitado={sinMesa}
+                      onVer={() => setConfigurando(producto)}
                       onElegir={() =>
                         producto.additional_groups.some((g) => g.additionals.length > 0)
                           ? setConfigurando(producto)
@@ -464,6 +481,21 @@ export default function MenuPublico() {
           </p>
         )}
       </main>
+
+      <AnimatePresence>
+        {aviso && !hoja && (
+          <motion.p
+            key={aviso.id}
+            role="status"
+            initial={{ opacity: 0, y: 30, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="pointer-events-none fixed inset-x-0 bottom-32 z-40 mx-auto w-fit max-w-[85%] truncate rounded-full bg-piedra-900 px-5 py-2.5 text-sm font-semibold text-white shadow-xl"
+          >
+            ✓ {aviso.texto} añadido
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       {!hoja && (
         <BarraMesa
@@ -583,6 +615,7 @@ export default function MenuPublico() {
         />
       )}
     </div>
+    </MotionConfig>
   )
 }
 
@@ -610,7 +643,11 @@ function Portada({
           color: 'var(--tinta-marca, #ffffff)',
         }}
       >
-        <div className="mx-auto flex max-w-2xl items-end gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mx-auto flex max-w-2xl items-end gap-4"
+        >
           {restaurante.logo_url && (
             <img
               src={restaurante.logo_url}
@@ -637,7 +674,7 @@ function Portada({
               <p className="mt-1.5 truncate text-sm font-medium">{restaurante.address}</p>
             )}
           </div>
-        </div>
+        </motion.div>
 
         {/* Troquelado en vez de relleno: un fondo translúcido tiñe la tinta
             con el color de la cabecera y le come contraste justo al dato que
@@ -661,11 +698,16 @@ function Portada({
       </div>
 
       {restaurante.cover_url && (
-        <img
-          src={restaurante.cover_url}
-          alt=""
-          className="h-32 w-full object-cover sm:h-44"
-        />
+        <div className="overflow-hidden">
+          <motion.img
+            src={restaurante.cover_url}
+            alt=""
+            initial={{ scale: 1.25 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 1.4, ease: 'easeOut' }}
+            className="h-40 w-full object-cover sm:h-56"
+          />
+        </div>
       )}
     </header>
   )
@@ -770,54 +812,68 @@ function Plato({
   producto,
   moneda,
   deshabilitado,
+  onVer,
   onElegir,
 }: {
   producto: ProductoPub
   moneda: string
   deshabilitado: boolean
+  onVer: () => void
   onElegir: () => void
 }) {
   return (
-    <button
-      onClick={onElegir}
-      disabled={deshabilitado}
-      className="flex w-full items-center gap-4 border-b border-piedra-200 py-4 text-left
-                 last:border-b-0 disabled:opacity-55"
+    <motion.div
+      initial={{ opacity: 0, y: 22 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-30px' }}
+      transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+      className="flex items-center gap-3 border-b border-piedra-200 py-4 last:border-b-0"
     >
-      <FotoProducto
-        nombre={producto.name}
-        url={producto.image_url}
-        redondeo="rounded-lg"
-        className="h-[4.5rem] w-[4.5rem] shrink-0 text-xl"
-      />
+      {/* Tocar el plato lo muestra en grande; el "+" lo pide sin más pasos. */}
+      <button
+        onClick={onVer}
+        disabled={deshabilitado}
+        className="flex min-w-0 flex-1 items-center gap-4 text-left disabled:opacity-60"
+      >
+        <motion.span whileTap={{ scale: 0.93 }} className="shrink-0">
+          <FotoProducto
+            nombre={producto.name}
+            url={producto.image_url}
+            redondeo="rounded-2xl"
+            className="h-24 w-24 text-2xl shadow-sm"
+          />
+        </motion.span>
 
-      {/* Nombre, descripción y precio en una sola columna: el ojo baja una vez
-          por plato en lugar de cruzar la fila para emparejar precio y nombre. */}
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold leading-snug text-piedra-900">{producto.name}</p>
-        {producto.description && (
-          <p className="mt-1 line-clamp-2 text-sm leading-snug text-piedra-500">
-            {producto.description}
-          </p>
-        )}
-        <p className="cifras mt-1.5 font-bold text-piedra-900">
-          {dinero(producto.price, moneda)}
-        </p>
-      </div>
+        {/* Nombre, descripción y precio en una sola columna: el ojo baja una vez
+            por plato en lugar de cruzar la fila para emparejar precio y nombre. */}
+        <span className="block min-w-0 flex-1">
+          <span className="block font-semibold leading-snug text-piedra-900">{producto.name}</span>
+          {producto.description && (
+            <span className="mt-1 line-clamp-2 text-sm leading-snug text-piedra-500">
+              {producto.description}
+            </span>
+          )}
+          <span className="cifras mt-1.5 block font-bold text-piedra-900">
+            {dinero(producto.price, moneda)}
+          </span>
+        </span>
+      </button>
 
       {!deshabilitado && (
-        <span
-          aria-hidden
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl font-bold"
+        <motion.button
+          onClick={onElegir}
+          whileTap={{ scale: 0.75, rotate: 90 }}
+          aria-label={`Añadir ${producto.name}`}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl font-bold shadow-md"
           style={{
             background: 'var(--marca-pura, var(--color-marca-700))',
             color: 'var(--tinta-marca, #ffffff)',
           }}
         >
           +
-        </span>
+        </motion.button>
       )}
-    </button>
+    </motion.div>
   )
 }
 
@@ -914,7 +970,7 @@ function BarraMesa({
             <>
               La mesa lleva{' '}
               <span className="cifras font-bold text-piedra-800">{dinero(totalMesa, moneda)}</span>
-              <span className="text-piedra-400">· ver</span>
+              <span className="text-piedra-600">· ver</span>
             </>
           ) : (
             rotulo
@@ -922,7 +978,11 @@ function BarraMesa({
         </button>
       )}
 
-      <button
+      <motion.button
+        initial={{ y: 80 }}
+        animate={{ y: 0 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+        whileTap={{ scale: 0.98 }}
         onClick={onCarrito}
         className="flex w-full items-center justify-between gap-3 px-5 py-4"
         style={{
@@ -930,15 +990,19 @@ function BarraMesa({
           color: 'var(--tinta-marca, #ffffff)',
         }}
       >
-        <span
+        <motion.span
+          key={unidades}
+          initial={{ scale: 1.6 }}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 18 }}
           className="cifras flex h-8 w-8 items-center justify-center rounded-full border font-bold"
           style={{ borderColor: 'color-mix(in srgb, var(--tinta-marca, #fff) 45%, transparent)' }}
         >
           {unidades}
-        </span>
+        </motion.span>
         <span className="font-semibold">Ver mi pedido</span>
         <span className="cifras font-bold">{dinero(totalCarrito, moneda)}</span>
-      </button>
+      </motion.button>
     </div>
   )
 }
@@ -1227,8 +1291,29 @@ function HojaProducto({
   const total = (Number(producto.price) + extras) * cantidad
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="flotante flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl bg-white sm:rounded-2xl">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center"
+    >
+      <motion.div
+        initial={{ y: '40%' }}
+        animate={{ y: 0 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+        className="flotante flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl"
+      >
+        {producto.image_url && (
+          <div className="shrink-0 overflow-hidden">
+            <motion.img
+              src={producto.image_url}
+              alt={producto.name}
+              initial={{ scale: 1.2 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 0.8, ease: 'easeOut' }}
+              className="h-56 w-full object-cover max-[700px]:h-44"
+            />
+          </div>
+        )}
         <header className="border-b border-piedra-200 px-5 py-4">
           <h2 className="text-lg font-bold text-piedra-900">{producto.name}</h2>
           {producto.description && (
@@ -1336,8 +1421,8 @@ function HojaProducto({
             </button>
           </div>
         </footer>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }
 
@@ -1519,7 +1604,15 @@ function Hoja({
   }, [onCerrar])
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={titulo} className="fixed inset-0 z-50 flex flex-col bg-white">
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={titulo}
+      initial={{ y: '100%' }}
+      animate={{ y: 0 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 34 }}
+      className="fixed inset-0 z-50 flex flex-col bg-white"
+    >
       <header className="flex items-center justify-between border-b border-piedra-200 px-5 py-4">
         <h2 className="text-lg font-bold text-piedra-900">{titulo}</h2>
         {/* El área táctil llega a 44 px sin crecer de tamaño visual: el margen
@@ -1532,7 +1625,7 @@ function Hoja({
         </button>
       </header>
       {children}
-    </div>
+    </motion.div>
   )
 }
 

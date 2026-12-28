@@ -1,56 +1,102 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
-import Entrar from './features/auth/Entrar'
 import { useSesion } from './features/auth/SesionContext'
-import Cocina from './features/cocina/Cocina'
-import Inventario from './features/inventario/Inventario'
-import Menu from './features/menu/Menu'
-import Mesas from './features/mesas/Mesas'
-import Finanzas from './features/finanzas/Finanzas'
-import Inicio from './features/inicio/Inicio'
-import Ajustes from './features/ajustes/Ajustes'
-import QrImprimibles from './features/ajustes/QrImprimibles'
-import Clientes from './features/clientes/Clientes'
-import MenuPublico from './features/publico/MenuPublico'
-import Cobrar from './features/pedidos/Cobrar'
-import NuevoPedido from './features/pedidos/NuevoPedido'
-import Pedidos from './features/pedidos/Pedidos'
-import Reportes from './features/reportes/Reportes'
-import PedidoDetalle from './features/pedidos/PedidoDetalle'
+import SesionPlazoleta from './features/plazoleta/SesionPlazoleta'
+import { useSesionPlazoleta } from './features/plazoleta/useSesionPlazoleta'
 import type { Rol } from './api/tipos'
+
+// Cada pantalla se descarga al abrirla: quien llega a la portada o escanea un
+// QR no tiene por qué bajarse el panel entero.
+const Portada = lazy(() => import('./features/portada/Portada'))
+const MenuPublico = lazy(() => import('./features/publico/MenuPublico'))
+const Entrar = lazy(() => import('./features/auth/Entrar'))
+const Registro = lazy(() => import('./features/auth/Registro'))
+const Cocina = lazy(() => import('./features/cocina/Cocina'))
+const Inventario = lazy(() => import('./features/inventario/Inventario'))
+const Menu = lazy(() => import('./features/menu/Menu'))
+const Mesas = lazy(() => import('./features/mesas/Mesas'))
+const Finanzas = lazy(() => import('./features/finanzas/Finanzas'))
+const Inicio = lazy(() => import('./features/inicio/Inicio'))
+const Ajustes = lazy(() => import('./features/ajustes/Ajustes'))
+const QrDelLocal = lazy(() => import('./features/ajustes/QrDelLocal'))
+const Clientes = lazy(() => import('./features/clientes/Clientes'))
+const Cobrar = lazy(() => import('./features/pedidos/Cobrar'))
+const NuevoPedido = lazy(() => import('./features/pedidos/NuevoPedido'))
+const Pedidos = lazy(() => import('./features/pedidos/Pedidos'))
+const PedidoDetalle = lazy(() => import('./features/pedidos/PedidoDetalle'))
+const Reportes = lazy(() => import('./features/reportes/Reportes'))
+const EntrarPlazoleta = lazy(() => import('./features/plazoleta/EntrarPlazoleta'))
+const RegistroPlazoleta = lazy(() => import('./features/plazoleta/RegistroPlazoleta'))
+const LayoutPlazoleta = lazy(() => import('./features/plazoleta/LayoutPlazoleta'))
+const Locales = lazy(() => import('./features/plazoleta/Locales'))
+const MesasPlazoleta = lazy(() => import('./features/plazoleta/MesasPlazoleta'))
+const QrPlazoleta = lazy(() => import('./features/plazoleta/QrPlazoleta'))
+const AjustesPlazoleta = lazy(() => import('./features/plazoleta/AjustesPlazoleta'))
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        {/* Pública: la abre el comensal desde el QR, sin sesión ni panel. */}
-        <Route path="/m/:slug" element={<MenuPublico />} />
+      <Suspense fallback={<Esperando />}>
+        <Routes>
+          {/* Sin sesión, la portada; con sesión, cada quien a su puesto. */}
+          <Route path="/" element={<Raiz />} />
 
-        <Route path="/entrar" element={<SoloInvitados><Entrar /></SoloInvitados>} />
+          {/* Pública: la abre el comensal desde el QR, sin sesión ni panel. */}
+          <Route path="/m/:slug" element={<MenuPublico />} />
 
-        <Route element={<Protegida><Layout /></Protegida>}>
-          <Route index element={<Aterrizaje />} />
-          <Route path="/inicio" element={<Inicio />} />
-          <Route path="/mesas" element={<Mesas />} />
-          <Route path="/pedidos" element={<Pedidos />} />
-          <Route path="/pedidos/nuevo" element={<NuevoPedido />} />
-          <Route path="/pedidos/:id" element={<PedidoDetalle />} />
-          <Route path="/pedidos/:id/cobrar" element={<Cobrar />} />
-          <Route path="/cocina" element={<Cocina />} />
-          <Route path="/menu" element={<Menu />} />
-          <Route path="/inventario" element={<Inventario />} />
-          <Route path="/reportes" element={<Reportes />} />
-          <Route path="/finanzas" element={<Finanzas />} />
-          <Route path="/clientes" element={<Clientes />} />
-          <Route path="/ajustes" element={<Ajustes />} />
-          <Route path="/ajustes/qr" element={<QrImprimibles />} />
-        </Route>
+          <Route path="/entrar" element={<SoloInvitados><Entrar /></SoloInvitados>} />
+          <Route path="/registro" element={<SoloInvitados><Registro /></SoloInvitados>} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route element={<Protegida><Layout /></Protegida>}>
+            <Route path="/inicio" element={<Inicio />} />
+            <Route path="/mesas" element={<Mesas />} />
+            <Route path="/pedidos" element={<Pedidos />} />
+            <Route path="/pedidos/nuevo" element={<NuevoPedido />} />
+            <Route path="/pedidos/:id" element={<PedidoDetalle />} />
+            <Route path="/pedidos/:id/cobrar" element={<Cobrar />} />
+            <Route path="/cocina" element={<Cocina />} />
+            <Route path="/menu" element={<Menu />} />
+            <Route path="/inventario" element={<Inventario />} />
+            <Route path="/reportes" element={<Reportes />} />
+            <Route path="/finanzas" element={<Finanzas />} />
+            <Route path="/clientes" element={<Clientes />} />
+            <Route path="/ajustes" element={<Ajustes />} />
+            <Route path="/ajustes/qr" element={<QrDelLocal />} />
+          </Route>
+
+          {/* El lote: otra sesión y otro token, aparte de la del restaurante. */}
+          <Route element={<SesionPlazoleta><Outlet /></SesionPlazoleta>}>
+            <Route
+              path="/plazoleta/entrar"
+              element={<InvitadoPlazoleta><EntrarPlazoleta /></InvitadoPlazoleta>}
+            />
+            <Route
+              path="/plazoleta/registro"
+              element={<InvitadoPlazoleta><RegistroPlazoleta /></InvitadoPlazoleta>}
+            />
+
+            <Route element={<ProtegidaPlazoleta><LayoutPlazoleta /></ProtegidaPlazoleta>}>
+              <Route path="/plazoleta" element={<Locales />} />
+              <Route path="/plazoleta/mesas" element={<MesasPlazoleta />} />
+              <Route path="/plazoleta/mesas/qr" element={<QrPlazoleta />} />
+              <Route path="/plazoleta/ajustes" element={<AjustesPlazoleta />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
+}
+
+function Raiz() {
+  const { sesion, cargando } = useSesion()
+
+  if (cargando) return <Esperando />
+
+  return sesion ? <Aterrizaje /> : <Portada />
 }
 
 /** Cada rol aterriza donde trabaja, no en un panel genérico. */
@@ -83,6 +129,24 @@ function SoloInvitados({ children }: { children: ReactNode }) {
 
   if (cargando) return <Esperando />
   if (sesion) return <Navigate to="/" replace />
+
+  return <>{children}</>
+}
+
+function ProtegidaPlazoleta({ children }: { children: ReactNode }) {
+  const { sesion, cargando } = useSesionPlazoleta()
+
+  if (cargando) return <Esperando />
+  if (!sesion) return <Navigate to="/plazoleta/entrar" replace />
+
+  return <>{children}</>
+}
+
+function InvitadoPlazoleta({ children }: { children: ReactNode }) {
+  const { sesion, cargando } = useSesionPlazoleta()
+
+  if (cargando) return <Esperando />
+  if (sesion) return <Navigate to="/plazoleta" replace />
 
   return <>{children}</>
 }

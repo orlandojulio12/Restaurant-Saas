@@ -11,6 +11,7 @@ use App\Models\OrderItemAdditional;
 use App\Models\RestaurantTable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
@@ -68,7 +69,23 @@ class OrderService
                 $extraPrice       = 0;
 
                 if (!empty($itemData['additionals'])) {
-                    $additionalModels = Additional::whereIn('id', $itemData['additionals'])->get()->keyBy('id');
+                    // El adicional no tiene restaurant_id: su dueño es el del
+                    // grupo. Se comprueba aquí y no en el controlador para
+                    // cubrir a la vez el panel y el QR público.
+                    $additionalModels = Additional::whereIn('id', $itemData['additionals'])
+                        ->whereHas('group', fn($q) => $q->where('restaurant_id', $restaurantId))
+                        ->get()
+                        ->keyBy('id');
+
+                    // Descartar en silencio los ajenos dejaría al comensal sin
+                    // algo que creyó pedir. Lanzar dentro de la transacción
+                    // deshace el pedido entero.
+                    if ($additionalModels->count() !== count(array_unique($itemData['additionals']))) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Uno o más adicionales no pertenecen a este restaurante.',
+                        ]);
+                    }
+
                     $extraPrice       = (float) $additionalModels->sum('extra_price');
                 }
 

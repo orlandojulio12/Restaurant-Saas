@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { gestionAjustes } from '../../api/gestion'
-import type { Mesa } from '../../api/tipos'
-import { useSesion } from '../auth/SesionContext'
 
 /**
  * Hoja de códigos QR para imprimir y pegar en las mesas.
@@ -24,24 +20,36 @@ const TAMANOS = {
 
 type Tamano = keyof typeof TAMANOS
 
-export default function QrImprimibles() {
-  const { sesion } = useSesion()
+type Props = {
+  mesas: { id: number; number: string; qr_code: string }[]
+  cargando: boolean
+  /** La dirección que abre el QR. Estable (useCallback): regenera los códigos. */
+  construirUrl: (qrCode: string) => string
+  /** El nombre que sale impreso en cada tarjeta. */
+  titulo: string
+  volver: { a: string; texto: string }
+  /** La sección donde se crean las mesas, para cuando no hay ninguna. */
+  dondeCrearlas: string
+  /** El texto bajo el título. Por defecto, el de un restaurante. */
+  introduccion?: string
+  /** Advertencia para quien imprime; no sale en el papel. */
+  aviso?: string
+}
+
+export default function QrImprimibles({
+  mesas,
+  cargando,
+  construirUrl,
+  titulo,
+  volver,
+  dondeCrearlas,
+  introduccion = 'Imprime, recorta y pega uno en cada mesa. El cliente lo escanea y ve tu carta.',
+  aviso,
+}: Props) {
   const navegar = useNavigate()
   const [tamano, setTamano] = useState<Tamano>('normal')
   const [seleccion, setSeleccion] = useState<Set<number> | null>(null)
   const [codigos, setCodigos] = useState<Record<number, string>>({})
-
-  const { data: mesas = [], isLoading } = useQuery({
-    queryKey: ['mesas'],
-    queryFn: gestionAjustes.mesas,
-  })
-
-  const slug = sesion?.restaurante.slug ?? ''
-
-  // El origen sale del propio navegador: en desarrollo será localhost y en
-  // producción el dominio real, sin tener que configurarlo en ningún sitio.
-  const urlDe = (mesa: Mesa) =>
-    `${window.location.origin}/m/${slug}?mesa=${mesa.qr_code}`
 
   useEffect(() => {
     if (mesas.length === 0) return
@@ -50,7 +58,7 @@ export default function QrImprimibles() {
 
     Promise.all(
       mesas.map(async (mesa) => {
-        const svg = await QRCode.toString(urlDe(mesa), {
+        const svg = await QRCode.toString(construirUrl(mesa.qr_code), {
           type: 'svg',
           margin: 1,
           // Corrección alta: estos códigos acaban rozados, con vasos encima y
@@ -68,8 +76,7 @@ export default function QrImprimibles() {
     return () => {
       vigente = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesas, slug])
+  }, [mesas, construirUrl])
 
   const elegidas = seleccion ?? new Set(mesas.map((m) => m.id))
   const aImprimir = mesas.filter((m) => elegidas.has(m.id))
@@ -81,7 +88,7 @@ export default function QrImprimibles() {
     setSeleccion(copia)
   }
 
-  if (isLoading) {
+  if (cargando) {
     return <div className="p-6 text-sm text-piedra-500">Cargando mesas…</div>
   }
 
@@ -91,21 +98,26 @@ export default function QrImprimibles() {
       <div className="no-imprimir border-b border-piedra-200 bg-white">
         <div className="mx-auto max-w-4xl p-4 lg:p-6">
           <button
-            onClick={() => navegar('/ajustes')}
+            onClick={() => navegar(volver.a)}
             className="mb-3 min-h-11 -my-3 text-sm font-medium text-piedra-500 hover:text-piedra-800"
           >
-            ← Volver a ajustes
+            {volver.texto}
           </button>
 
           <h1 className="text-2xl font-bold text-piedra-900">Códigos QR de las mesas</h1>
-          <p className="mt-1 text-sm text-piedra-500">
-            Imprime, recorta y pega uno en cada mesa. El cliente lo escanea y ve tu carta.
-          </p>
+          <p className="mt-1 text-sm text-piedra-500">{introduccion}</p>
+
+          {aviso && (
+            <p className="mt-3 rounded-lg border border-piedra-300 bg-piedra-100 px-3 py-2 text-sm
+                          font-semibold text-piedra-800">
+              {aviso}
+            </p>
+          )}
 
           {mesas.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-piedra-300 p-6 text-center
                           text-sm text-piedra-500">
-              Todavía no hay mesas. Créalas primero en Ajustes.
+              Todavía no hay mesas. Créalas primero en {dondeCrearlas}.
             </p>
           ) : (
             <>
@@ -190,7 +202,7 @@ export default function QrImprimibles() {
                           gap-2 border border-dashed border-piedra-300 bg-white p-4 text-center`}
             >
               <p className="text-sm font-semibold text-piedra-500">
-                {sesion?.restaurante.name}
+                {titulo}
               </p>
 
               <p className="cifras text-3xl leading-none font-bold text-piedra-900">

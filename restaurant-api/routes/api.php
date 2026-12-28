@@ -5,6 +5,10 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\Plazoleta\AuthController as PlazoletaAuthController;
+use App\Http\Controllers\Api\Plazoleta\LocalController as PlazoletaLocalController;
+use App\Http\Controllers\Api\Plazoleta\MesaController as PlazoletaMesaController;
+use App\Http\Controllers\Api\Plazoleta\PlazoletaController;
 use App\Http\Controllers\Api\TableController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
@@ -30,10 +34,18 @@ use App\Http\Controllers\Api\WhatsappController;
 // del local dejaban sin cupo a los pedidos y hasta al login del personal.
 
 // Alta de un restaurante nuevo. Límite por hora: crea datos sin autenticar.
-Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:3,60,registro');
+// Diez y no tres: los locales de una plazoleta se dan de alta el mismo día y
+// desde el mismo wifi.
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:10,60,registro');
 
 // Límite estricto: el login es el blanco natural de un ataque de fuerza bruta.
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
+
+// El administrador de la plazoleta tiene su propia puerta, con sus propios cupos.
+Route::post('/auth/plazoleta/register', [PlazoletaAuthController::class, 'register'])
+    ->middleware('throttle:3,60,registro-plazoleta');
+Route::post('/auth/plazoleta/login', [PlazoletaAuthController::class, 'login'])
+    ->middleware('throttle:5,1,login-plazoleta');
 
 // Broadcasting auth — requiere Sanctum pero va fuera del grupo para mayor compatibilidad
 Route::post('/broadcasting/auth', [BroadcastController::class, 'auth'])
@@ -65,6 +77,24 @@ Route::get('/webhook/whatsapp',  [WhatsappController::class, 'verify']);
 Route::post('/webhook/whatsapp', [WhatsappController::class, 'webhook'])->middleware('throttle:300,1,whatsapp');
 
 // ── Rutas protegidas ─────────────────────────────────────────────────────────
+
+Route::middleware(['auth:sanctum', 'food_court.scope'])->prefix('plazoleta')->group(function () {
+    Route::get('/me',      [PlazoletaAuthController::class, 'me']);
+    Route::post('/logout', [PlazoletaAuthController::class, 'logout']);
+
+    // Ajustes del lote y su código
+    Route::get('/',        [PlazoletaController::class, 'show']);
+    Route::put('/',        [PlazoletaController::class, 'update']);
+    Route::post('/codigo', [PlazoletaController::class, 'regenerarCodigo']);
+
+    // Locales y mesas compartidas
+    Route::get('/locales',                 [PlazoletaLocalController::class, 'index']);
+    Route::delete('/locales/{restaurant}', [PlazoletaLocalController::class, 'destroy']);
+    Route::get('/mesas',           [PlazoletaMesaController::class, 'index']);
+    Route::post('/mesas',          [PlazoletaMesaController::class, 'store']);
+    Route::put('/mesas/{mesa}',    [PlazoletaMesaController::class, 'update']);
+    Route::delete('/mesas/{mesa}', [PlazoletaMesaController::class, 'destroy']);
+});
 
 Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
 

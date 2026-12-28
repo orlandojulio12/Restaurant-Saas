@@ -9,6 +9,7 @@ use App\Services\ImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SettingsController extends Controller
 {
@@ -60,6 +61,8 @@ class SettingsController extends Controller
             ], 422);
         }
 
+        $this->exigirMonedaYZonaPropias($request, $restaurant);
+
         $data = $request->validate([
             // slug queda fuera a propósito: es la URL del menú público y
             // cambiarlo invalidaría los QR ya impresos en las mesas.
@@ -71,12 +74,12 @@ class SettingsController extends Controller
             'country'         => ['nullable', 'string', 'max:60'],
             'currency'        => ['nullable', 'string', 'max:10'],
             'timezone'        => ['nullable', 'string', 'max:50', 'timezone'],
-            'logo_url'        => ['nullable', 'string', 'max:500'],
+            // Sin logo_url ni cover_url: con una URL escrita a mano, la
+            // siguiente subida borraría el archivo de otro.
             'logo'            => ['nullable', 'image', 'max:5120'],
             // Marca de la carta pública. El hex se valida entero: de él se
             // deriva la paleta del menú, y un valor raro rompería el render.
             'brand_color'     => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'cover_url'       => ['nullable', 'string', 'max:500'],
             'cover'           => ['nullable', 'image', 'max:5120'],
 
             'settings'                 => ['sometimes', 'array'],
@@ -92,7 +95,7 @@ class SettingsController extends Controller
             $campos = collect($data)
                 ->only([
                     'name', 'phone', 'whatsapp_number', 'address', 'city', 'country',
-                    'currency', 'timezone', 'logo_url', 'brand_color', 'cover_url',
+                    'currency', 'timezone', 'brand_color',
                 ])
                 ->all();
 
@@ -115,7 +118,9 @@ class SettingsController extends Controller
                 $restaurant->update($campos);
 
                 foreach ($reemplazadas as $anterior) {
-                    $this->images->delete($anterior);
+                    if ($this->esPropia($restaurant, $anterior)) {
+                        $this->images->delete($anterior);
+                    }
                 }
             }
 
@@ -128,6 +133,31 @@ class SettingsController extends Controller
         });
 
         return response()->json($this->payload($restaurant->fresh('plan')));
+    }
+
+    /**
+     * En un lote las mesas y la cuenta son compartidas: la moneda y el corte del
+     * día de cada local tienen que ser los de la plazoleta. Se rechaza el envío,
+     * aunque venga vacío, en vez de ignorarlo en silencio.
+     */
+    private function exigirMonedaYZonaPropias(Request $request, Restaurant $restaurant): void
+    {
+        $enviados = array_filter(['currency', 'timezone'], fn(string $campo) => $request->exists($campo));
+
+        if ($restaurant->esDePlazoleta() && $enviados) {
+            throw ValidationException::withMessages(
+                array_fill_keys($enviados, 'La moneda y el horario los pone la plazoleta.')
+            );
+        }
+    }
+
+    /** Solo se borra lo que está en las carpetas de este restaurante. */
+    private function esPropia(Restaurant $restaurant, ?string $url): bool
+    {
+        return $url !== null
+            && (str_contains($url, "/storage/logos/{$restaurant->id}/")
+                || str_contains($url, "/storage/covers/{$restaurant->id}/"))
+            && !str_contains($url, '..');
     }
 
     private function payload(Restaurant $restaurant): array
