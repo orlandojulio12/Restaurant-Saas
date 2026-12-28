@@ -158,7 +158,11 @@ class OrderService
         return DB::transaction(function () use ($order, $item, $comensales, $userId) {
             $partes  = count($comensales) + 1;
             $total   = (float) $item->subtotal;
-            $porParte = floor($total / $partes * 100) / 100;
+            // Un precio entero (lo normal en pesos) se parte en enteros: nadie
+            // cobra 8.333,33. Si trae centavos, se parte al centavo.
+            $porParte = fmod($total, 1.0) == 0.0
+                ? floor($total / $partes)
+                : floor($total / $partes * 100) / 100;
             $resto   = round($total - $porParte * ($partes - 1), 2);
 
             $item->update(['subtotal' => $resto, 'shared_parts' => $partes]);

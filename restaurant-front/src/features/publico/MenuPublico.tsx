@@ -1360,6 +1360,9 @@ function HojaComanda({
                           {item.additionals.length > 0 && (
                             <span className="text-piedra-500"> · {item.additionals.join(', ')}</span>
                           )}
+                          {item.shared_parts && !item.is_share && (
+                            <span className="text-piedra-600"> · dividido entre {item.shared_parts}</span>
+                          )}
                         </span>
                         <span className="cifras shrink-0 text-piedra-600">
                           {dinero(item.subtotal, moneda)}

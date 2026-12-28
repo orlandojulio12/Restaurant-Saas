@@ -285,6 +285,30 @@ que descuenta su receta entera, y solo lista los productos con receta; el modo
 ingrediente queda para lo que se daña en bodega. Inventario muestra la merma del
 mes en dinero en la cabecera.
 
+## Inventario, caja y cocina
+
+- **Inventario** tiene cinco pestañas: Ingredientes, Compras (para 3/7/15 días,
+  «Copiar lista» en texto para el proveedor), Márgenes, Vencimientos y
+  Movimientos. Se llega a una directamente con `?seccion=`, que es como enlazan
+  los avisos de Inicio; `Pestanas` desplaza la activa a la vista.
+- **Una entrada pide precio y vencimiento, los dos opcionales.** El precio pasa a
+  ser el costo del ingrediente; la fecha abre un lote que rota FEFO.
+- **`/caja`** (admin y caja): abrir con base y cerrar contando. La pantalla **no
+  muestra lo esperado hasta cerrar**, igual que el backend no lo manda.
+- **Carga de la cocina**: chip en `/cocina` y aviso en Inicio (`AvisoCarga`), que
+  es donde el admin enciende o apaga el menú exprés.
+- **Dividir un plato** está en el detalle del pedido; la parte de cada uno se ve
+  como «1/3» en el panel y en la cuenta de la carta.
+- **Sin conexión**: `useEnLinea` pone una franja en el panel y en la carta. No hay
+  modo sin internet: el carrito de la carta ya vive en `localStorage` y se envía
+  al volver la señal.
+
+## La carta: sugerencias y lo de la última vez
+
+«¿Algo más?» en el carrito ofrece hasta cuatro productos con `is_suggested` que no
+estén ya en él. «Lo de la última vez» se guarda en el móvil (`ultimo:{slug}`), no
+en una cuenta, y solo repite lo que sigue a la venta con sus adicionales.
+
 ## La cocina va aparte
 
 `/cocina` se salta el armazón (`sinMarco` en `Layout`): es una pantalla colgada que

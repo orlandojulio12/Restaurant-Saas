@@ -21,11 +21,11 @@ restaurant-api/
     │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, PlatformScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
-    │   ├── Models/           27 modelos
+    │   ├── Models/           30 modelos
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
-    ├── database/migrations/  39 migraciones
+    ├── database/migrations/  46 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        44 archivos en Feature · 458 tests en total
+    ├── tests/Feature/        49 archivos en Feature · 491 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -513,6 +513,63 @@ registrar una merma vacía. `GET /inventory/waste` suma el costo del mes local
 que cuadran la merma de un plato y la de un ingrediente suelto. Las dos rutas van
 bajo `plan.feature:inventory`.
 
+## Compras, margen y vencimientos
+
+Todo bajo `plan.feature:inventory`.
+
+- **`GET /inventory/purchases?days=`** (7 por defecto): el consumo diario sale de
+  los movimientos `out` + `waste` de los últimos 28 días; se sugiere
+  `consumo × días + mínimo − stock`. Sin consumo, solo entra lo que está bajo el
+  mínimo, y se lleva al doble del mínimo.
+- **`GET /inventory/margins`**: costo de la receta contra el precio de cada plato
+  con receta. En rojo si pasa de `food_cost_target` (35 % por defecto), con el
+  precio que lo devolvería al objetivo, redondeado a la centena. **Una entrada
+  con `unit_cost` actualiza `cost_per_unit` del ingrediente**, así una subida del
+  proveedor llega sola al margen.
+- **Lotes y FEFO** (`ingredient_batches`). Una entrada con `expires_on` abre un
+  lote; lo que baja el stock se descuenta primero de la parte sin lote (lo de
+  antes de anotar fechas) y luego por fecha de vencimiento. `ingredients.stock`
+  sigue mandando: los lotes solo siguen la parte fechada.
+  `GET /inventory/expiring?days=` (3 por defecto) lista lo que vence o ya venció
+  comparando **fechas de calendario** en la zona del restaurante, y
+  `POST /inventory/batches/{batch}/discard` lo tira como merma de ese lote.
+
+## Caja por turno (cierre ciego)
+
+`ShiftController`, roles admin y cashier: `GET /shifts/current`, `POST /shifts`
+(`opening_cash`; 409 si ya hay una abierta) y `POST /shifts/{shift}/close`
+(`counted_cash`). **Mientras está abierta no se expone cuánto debería haber**: si
+quien cuenta viera la cifra, contaría hasta llegar a ella. Al cerrar se guarda lo
+esperado (`base + Σ(amount − change)` de los pagos en efectivo del turno; la
+propina en efectivo entra al cajón), la diferencia y los totales por método.
+`GET /shifts`, solo admin, da los últimos 30 cierres.
+
+## Carga de la cocina y menú exprés
+
+`GET /kitchen/load` (`Services/CargaCocina`) da el nivel `normal | cargada |
+saturada` con dos cifras: el promedio de minutos hasta `ready_at` de la última
+hora y el pedido más viejo en cola, que avisa antes de que el promedio se
+entere. El umbral es `kitchen_alert_minutes` (20). **El menú exprés no se
+enciende solo**: con `express_mode` la carta pública deja fuera los platos de
+más de `express_max_minutes` (los de 0 minutos se quedan) y `POST /orders/qr`
+los rechaza con 422 `menu_expreso`, por si la carta se cargó antes.
+
+## Un plato compartido
+
+`POST /orders/{order}/items/{item}/split` (`diners`, admin/mesero/caja) divide una
+línea entre su comensal y otros. **Se divide dinero, no platos**: la línea
+original conserva sus unidades y una parte del precio (`shared_parts`), y cada
+otro comensal recibe un pedido `delivered` con una línea de `quantity = 0` y su
+parte (`shared_from_id`). Así inventario, costo y ranking cuentan el plato una vez
+sin tocar sus consultas, la cocina no ve nada nuevo y el cobro por `order_ids`
+sigue igual. Un precio entero se parte en enteros y el sobrante va a la original.
+Solo mesa, confirmado, sin cobrar y una vez por línea.
+
+## Sugerencias en el carrito
+
+`products.is_suggested` lo marca el dueño; la carta pública lo expone y los
+ofrece en «¿Algo más?». Sin algoritmo, a propósito.
+
 ## Planes y límites
 
 `plans` define `max_tables`, `max_products`, `max_daily_orders` (0 = ilimitado) y los flags
@@ -607,7 +664,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **458 tests, 1881 aserciones**
+Los 25 controladores están implementados. Cobertura: **491 tests, 2025 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
@@ -621,6 +678,11 @@ Los 25 controladores están implementados. Cobertura: **458 tests, 1881 asercion
 | Clientes, usuarios, configuración | ✅ |
 | Inventario: ingredientes, recetas, movimientos, alertas | ✅ |
 | Merma en un toque (`POST /products/{id}/waste`, `GET /inventory/waste`) | ✅ |
+| Compras sugeridas, margen en rojo, lotes con vencimiento (FEFO) | ✅ |
+| Caja por turno con cierre ciego | ✅ |
+| Carga de la cocina y menú exprés | ✅ |
+| Dividir un plato compartido | ✅ |
+| Sala compartida de la plazoleta en cada local (fase 2) | ✅ |
 | Recuperar la contraseña por correo | ✅ falta configurar el SMTP real |
 | Propina voluntaria al cobrar | ✅ |
 | Pagos y cierre de pedido (`OrderService`) | ✅ |
@@ -656,8 +718,6 @@ Decidido con el cliente; el orden refleja lo que bloquea de verdad.
 
 **Aplazado a una 2.0:**
 
-- **Turnos de caja.** `shifts` tiene tabla y modelo desde el principio, sin
-  controlador ni rutas. Solo importa si se quiere cuadre de caja por turno.
 - **Pasarela de pago.** El cobro es manual a propósito (ver Suscripciones).
 
 **Menores:**

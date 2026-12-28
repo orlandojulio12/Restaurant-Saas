@@ -121,10 +121,14 @@ food_court`, `food_courts.plan_id`; nulo = `plazoleta_free`). Limita cuántos lo
 se unen (`max_locals`, se comprueba al registrarse con el código) y cuántas mesas
 compartidas hay (`max_shared_tables`). Lo de cada cocina lo paga cada local.
 
-**Hecha la fase 1**: cuentas, códigos, mesas compartidas con sus QR y el panel del
-lote. La sala compartida en el panel de los locales aún no existe, y las reglas
-del lote (código de mesa, confirmación del mesero, pedidos cruzados) se guardan
-pero todavía no se aplican.
+**Hechas las fases 1 y 2**: cuentas, códigos, mesas compartidas con sus QR, el
+panel del lote y la sala compartida en Mesas de cada local. En esa sala cada
+local ve la ocupación y los avisos de todas las mesas del lote, pero **solo sus
+propios pedidos y totales**; `TableStatusUpdated` de una mesa compartida se emite
+al canal de cada local del lote. Falta la fase 3: las reglas del lote (código de
+mesa, confirmación del mesero, pedidos cruzados) se guardan pero no se aplican,
+el personal aún no crea pedidos en mesas compartidas y no hay carta del lote que
+coordine varias cocinas.
 
 ## La plataforma (super admin)
 
@@ -155,7 +159,7 @@ En local, el sembrado crea `superadmin@test.com` / `password`; fuera de local, n
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **458 tests** en el
+Backend y panel completos y verificados de punta a punta. **491 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Despliegue
@@ -193,5 +197,5 @@ Environment del servicio Compose.
 
 ### Aplazado a una 2.0
 
-Turnos de caja (`shifts` tiene tabla y modelo, sin controlador), pasarela de pago
+Pasarela de pago
 —el cobro es manual a propósito— y que el bot procese audio, imágenes y ubicación.

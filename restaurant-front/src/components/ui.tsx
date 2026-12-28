@@ -1,4 +1,4 @@
-import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, type InputHTMLAttributes, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 
 /**
@@ -130,8 +130,19 @@ export function Pestanas<T extends string>({
   opciones: { valor: T; texto: string; contador?: number }[]
   onCambio: (v: T) => void
 }) {
+  // Con más pestañas que ancho, la activa puede quedar fuera de la vista —pasa
+  // al llegar por enlace a la cuarta—, y una pestaña elegida que no se ve
+  // parece que no se eligió.
+  const lista = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const activa = lista.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (activa && lista.current) {
+      lista.current.scrollLeft = activa.offsetLeft - lista.current.offsetLeft - 16
+    }
+  }, [actual])
+
   return (
-    <div className="mb-5 flex gap-2 overflow-x-auto pb-1" role="tablist">
+    <div ref={lista} className="mb-5 flex gap-2 overflow-x-auto pb-1" role="tablist">
       {opciones.map((o) => (
         <button
           key={o.valor}

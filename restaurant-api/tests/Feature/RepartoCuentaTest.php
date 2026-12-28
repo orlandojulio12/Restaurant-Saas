@@ -343,19 +343,19 @@ class RepartoCuentaTest extends TestCase
 
         Sanctum::actingAs($this->cajero);
 
-        // 25.000 entre tres: 8.333,33 a cada uno de los otros, y el resto a Ana.
+        // 25.000 entre tres, en pesos enteros: 8.333 a cada uno de los otros y 8.334 a Ana.
         $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['Luis', 'luis', 'Marta']])
             ->assertCreated()
             ->assertJsonCount(2, 'shares')
             ->assertJsonPath('order.items.0.shared_parts', 3)
-            ->assertJsonPath('order.total', '8333.34');
+            ->assertJsonPath('order.total', '8334.00');
 
         $this->getJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}")
             ->assertOk()
             ->assertJsonPath('diners.0.diner_name', 'Ana')
-            ->assertJsonPath('diners.0.total', 8333.34)
-            ->assertJsonPath('diners.1.total', 8333.33)
-            ->assertJsonPath('diners.2.total', 8333.33);
+            ->assertJsonPath('diners.0.total', 8334)
+            ->assertJsonPath('diners.1.total', 8333)
+            ->assertJsonPath('diners.2.total', 8333);
 
         // El plato se descuenta y se cuenta una sola vez.
         $this->assertSame(1, (int) OrderItem::sum('quantity'));
