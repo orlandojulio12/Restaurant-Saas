@@ -151,6 +151,76 @@ class InventoryController extends Controller
         ]);
     }
 
+    /** Días de historia con los que se calcula el consumo diario. */
+    private const DIAS_DE_HISTORIA = 28;
+
+    /**
+     * La lista de compras: qué pedir al proveedor para cubrir los próximos días.
+     *
+     * El consumo sale de los movimientos reales (lo que descontaron los pedidos
+     * cerrados y la merma) de las últimas cuatro semanas, no de una estimación.
+     * Para cubrir `days` días y no caer bajo el mínimo hace falta
+     * `consumo diario × días + mínimo`; se sugiere la diferencia con lo que hay.
+     * Un ingrediente sin consumo registrado solo entra si está bajo el mínimo, y
+     * entonces se sugiere llevarlo al doble del mínimo: llevarlo justo al mínimo
+     * dispararía la alerta con el primer plato.
+     */
+    public function suggestedPurchases(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'days' => ['nullable', 'integer', 'min:1', 'max:60'],
+        ]);
+
+        $dias       = (int) ($data['days'] ?? 7);
+        $restaurant = Restaurant::findOrFail($request->input('restaurant_id'));
+        $desde      = $restaurant->localNow()->subDays(self::DIAS_DE_HISTORIA)->startOfDay()->utc();
+
+        $consumo = InventoryMovement::where('restaurant_id', $restaurant->id)
+            ->whereIn('type', ['out', 'waste'])
+            ->where('created_at', '>=', $desde)
+            ->selectRaw('ingredient_id, SUM(quantity) as total')
+            ->groupBy('ingredient_id')
+            ->pluck('total', 'ingredient_id');
+
+        $lineas = Ingredient::where('restaurant_id', $restaurant->id)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(function (Ingredient $i) use ($consumo, $dias) {
+                $stock  = (float) $i->stock;
+                $minimo = (float) $i->min_stock;
+                $diario = (float) ($consumo[$i->id] ?? 0) / self::DIAS_DE_HISTORIA;
+
+                $objetivo = $diario > 0 ? $diario * $dias + $minimo : $minimo * 2;
+                $comprar  = $diario > 0 || $stock < $minimo ? max(0, $objetivo - $stock) : 0;
+
+                return [
+                    'ingredient_id' => $i->id,
+                    'name'          => $i->name,
+                    'unit'          => $i->unit,
+                    'stock'         => round($stock, 3),
+                    'min_stock'     => round($minimo, 3),
+                    'daily_use'     => round($diario, 3),
+                    // Null sin consumo: no se sabe cuánto dura, y decir «para
+                    // siempre» sería inventárselo.
+                    'days_left'     => $diario > 0 ? round($stock / $diario, 1) : null,
+                    'suggested'     => round($comprar, 3),
+                    'cost'          => round($comprar * (float) $i->cost_per_unit, 2),
+                ];
+            })
+            ->filter(fn($l) => $l['suggested'] > 0)
+            // Lo que se acaba antes, primero; lo que no tiene consumo, al final.
+            ->sortBy(fn($l) => $l['days_left'] ?? PHP_INT_MAX)
+            ->values();
+
+        return response()->json([
+            'days'       => $dias,
+            'history'    => self::DIAS_DE_HISTORIA,
+            'items'      => $lineas,
+            'total_cost' => round($lineas->sum('cost'), 2),
+        ]);
+    }
+
     private function authorizeRestaurant(Request $request, Ingredient $ingredient): void
     {
         abort_if($ingredient->restaurant_id !== $request->input('restaurant_id'), 403);

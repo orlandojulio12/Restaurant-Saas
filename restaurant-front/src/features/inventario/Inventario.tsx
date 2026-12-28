@@ -18,9 +18,10 @@ import { dinero } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import FormIngrediente from './FormIngrediente'
 import FormMerma from './FormMerma'
+import ListaCompras from './ListaCompras'
 import FormMovimiento from './FormMovimiento'
 
-type Seccion = 'ingredientes' | 'movimientos'
+type Seccion = 'ingredientes' | 'compras' | 'movimientos'
 
 const TIPO_MOVIMIENTO: Record<Movimiento['type'], { texto: string; clase: string }> = {
   in: { texto: 'Entrada', clase: 'bg-listo-suave text-listo' },
@@ -84,6 +85,7 @@ export default function Inventario() {
     clienteQuery.invalidateQueries({ queryKey: ['ingredientes'] })
     clienteQuery.invalidateQueries({ queryKey: ['movimientos'] })
     clienteQuery.invalidateQueries({ queryKey: ['merma-mes'] })
+    clienteQuery.invalidateQueries({ queryKey: ['compras'] })
   }
 
   const borrar = useMutation({
@@ -155,6 +157,7 @@ export default function Inventario() {
         onCambio={setSeccion}
         opciones={[
           { valor: 'ingredientes', texto: 'Ingredientes', contador: ingredientes.data?.length },
+          { valor: 'compras', texto: 'Compras' },
           { valor: 'movimientos', texto: 'Movimientos' },
         ]}
       />
@@ -271,6 +274,14 @@ export default function Inventario() {
             </ul>
           )}
         </>
+      )}
+
+      {seccion === 'compras' && (
+        <ListaCompras
+          ingredientes={ingredientes.data ?? []}
+          moneda={moneda}
+          onEntrada={setMoviendo}
+        />
       )}
 
       {seccion === 'movimientos' && (

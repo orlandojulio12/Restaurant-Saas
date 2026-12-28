@@ -130,6 +130,26 @@ export type LineaReceta = {
   current_stock: number
 }
 
+/** La lista de compras: lo que falta para cubrir `days` días sin bajar del mínimo. */
+export type ComprasSugeridas = {
+  days: number
+  /** Días de historia de los que sale el consumo. */
+  history: number
+  items: {
+    ingredient_id: number
+    name: string
+    unit: string
+    stock: number
+    min_stock: number
+    daily_use: number
+    /** Null si no hay consumo registrado: no se sabe cuánto dura. */
+    days_left: number | null
+    suggested: number
+    cost: number
+  }[]
+  total_cost: number
+}
+
 /** Lo que se perdió en merma este mes, en la zona del restaurante. */
 export type ResumenMerma = {
   month_cost: number
@@ -175,6 +195,9 @@ export const gestionInventario = {
   /** Merma de un plato entero: descuenta su receta × platos. */
   mermaPlato: async (productoId: number, datos: { quantity: number; reason: string }) =>
     (await api.post<{ cost: number }>(`/products/${productoId}/waste`, datos)).data,
+
+  comprasSugeridas: async (dias: number) =>
+    (await api.get<ComprasSugeridas>('/inventory/purchases', { params: { days: dias } })).data,
 
   mermaDelMes: async () => (await api.get<ResumenMerma>('/inventory/waste')).data,
 
