@@ -21,6 +21,7 @@ import { useSesion } from '../features/auth/SesionContext'
 import { ImagotipoTalva, IsotipoTalva } from './marca/Talva'
 import { LogoDelLocal } from './marca/LogoDelLocal'
 import { useTitulo } from '../lib/useTitulo'
+import { useEnLinea } from '../lib/useEnLinea'
 import type { Rol } from '../api/tipos'
 
 type Modulo = 'whatsapp' | 'inventory' | 'reports' | 'financials'
@@ -72,6 +73,7 @@ export default function Layout() {
   const { sesion, salir, puede, tienePlan } = useSesion()
   const { pathname } = useLocation()
   const [masAbierto, setMasAbierto] = useState(false)
+  const enLinea = useEnLinea()
 
   // Se cierra al navegar: si no, la hoja tapa la pantalla recién abierta.
   useEffect(() => setMasAbierto(false), [pathname])
@@ -153,6 +155,11 @@ export default function Layout() {
       </header>
 
       <main className="pb-24 lg:ml-60 lg:pb-0">
+        {!enLinea && (
+          <p role="status" className="sticky top-0 z-30 bg-piedra-900 px-4 py-2.5 text-center text-sm font-semibold text-white">
+            Sin conexión. Lo que ves puede no estar al día y nada se guarda hasta que vuelva.
+          </p>
+        )}
         {/* Cada pantalla entra subiendo un poco. Sin animación de salida: en
             sala, esperar a que se vaya la anterior es tiempo perdido. */}
         <motion.div

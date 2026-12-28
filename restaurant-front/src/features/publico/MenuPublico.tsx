@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useTitulo } from '../../lib/useTitulo'
 import FotoProducto from '../../components/FotoProducto'
+import { useEnLinea } from '../../lib/useEnLinea'
 import { dinero } from '../../lib/formato'
 import { variablesDeCarta } from '../../lib/paleta'
 import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
@@ -115,6 +116,12 @@ type EstadoMesaPub = {
   orders: RondaMesa[]
   diners: ComensalPub[]
   total: number
+}
+
+/** Lo último que pidió este móvil en el restaurante, para repetirlo. */
+type UltimoPedido = {
+  items: { product_id: number; quantity: number; additional_ids: number[] }[]
+  at: string
 }
 
 type Linea = {
@@ -239,6 +246,11 @@ export default function MenuPublico() {
   // de cero.
   const [carrito, setCarrito] = useRecordado<Linea[]>(`carrito:${slug}:${codigoMesa}`, [])
   const [nombre, setNombre] = useRecordado<string>(`comensal:${slug}`, '')
+  // Lo último que se pidió desde este móvil en este restaurante, para
+  // «Lo de la última vez». Vive en el móvil y no en una cuenta: pedirle a
+  // alguien que se registre para repetir un plato es más fricción que ayuda.
+  const enLinea = useEnLinea()
+  const [ultimo, setUltimo] = useRecordado<UltimoPedido | null>(`ultimo:${slug}`, null)
   const [codigo, setCodigo] = useRecordado<string | null>(`codigo:${slug}:${codigoMesa}`, null)
 
   const [configurando, setConfigurando] = useState<ProductoPub | null>(null)
@@ -345,6 +357,14 @@ export default function MenuPublico() {
       return pedido as { id: number; status: EstadoPedido }
     },
     onSuccess: (pedido) => {
+      setUltimo({
+        items: carrito.map((l) => ({
+          product_id: l.producto.id,
+          quantity: l.cantidad,
+          additional_ids: l.adicionales.map((a) => a.id),
+        })),
+        at: new Date().toISOString(),
+      })
       setCarrito([])
       setNotaGeneral('')
       setTipo('dine_in')
@@ -431,6 +451,22 @@ export default function MenuPublico() {
     setHoja('carrito')
   }
 
+  // Lo que sigue en la carta de lo que se pidió la última vez. Un plato que ya
+  // no se vende, o con un adicional agotado, se deja fuera en vez de cambiarlo
+  // por otro sin preguntar.
+  const repetibles = (ultimo?.items ?? []).flatMap((l) => {
+    const producto = productosPorId.get(l.product_id)
+    if (!producto) return []
+    const disponibles = producto.additional_groups.flatMap((g) => g.additionals)
+    const adicionales = disponibles.filter((a) => l.additional_ids.includes(a.id))
+    return adicionales.length === l.additional_ids.length ? [{ producto, adicionales, cantidad: l.quantity }] : []
+  })
+
+  function repetirUltimo() {
+    for (const r of repetibles) agregar(r.producto, r.adicionales, '', r.cantidad)
+    setHoja('carrito')
+  }
+
   if (isLoading) return <Cargando />
 
   if (isError || !data) {
@@ -494,6 +530,35 @@ export default function MenuPublico() {
       )}
 
       <main className="mx-auto max-w-2xl px-5 pb-40 pt-8">
+        {!enLinea && (
+          <p role="status" className="mb-6 rounded-xl bg-piedra-900 px-4 py-3 text-sm font-semibold text-white">
+            Sin conexión. Tu pedido queda guardado en este móvil y lo envías cuando vuelva la señal.
+          </p>
+        )}
+
+        {data?.table && carrito.length === 0 && repetibles.length > 0 && (
+          <section
+            aria-labelledby="la-ultima-vez"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-piedra-200 bg-white p-4"
+          >
+            <div className="min-w-0 flex-1">
+              <h2 id="la-ultima-vez" className="font-semibold text-piedra-900">
+                Lo de la última vez
+              </h2>
+              <p className="truncate text-sm text-piedra-600">
+                {repetibles.map((r) => `${r.cantidad}× ${r.producto.name}`).join(', ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={repetirUltimo}
+              className="min-h-11 shrink-0 rounded-xl border border-marca-600 px-4 text-sm font-semibold text-marca-800"
+            >
+              Pedir lo mismo
+            </button>
+          </section>
+        )}
+
         {data?.express && (
           <p className="mb-6 rounded-xl bg-piedra-100 px-4 py-3 text-sm text-piedra-700">
             Hay mucha gente en este momento: por ahora mostramos los platos que salen más rápido.
