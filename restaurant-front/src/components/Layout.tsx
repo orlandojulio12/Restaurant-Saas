@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState, type ComponentType } from 'react'
 import { motion, MotionConfig } from 'motion/react'
 import {
   Armchair,
+  Banknote,
   ChefHat,
   Package,
   ReceiptText,
@@ -46,6 +47,7 @@ const ArmchairFijo = quieto(Armchair)
 const ReceiptTextFijo = quieto(ReceiptText)
 const ChefHatFijo = quieto(ChefHat)
 const PackageFijo = quieto(Package)
+const BanknoteFijo = quieto(Banknote)
 
 /*
   Cada rol ve solo lo suyo. No es cosmético: un panel con ocho opciones
@@ -58,6 +60,7 @@ const MENU: Entrada[] = [
   { a: '/pedidos', texto: 'Pedidos', icono: ReceiptTextFijo, roles: ['admin', 'waiter', 'cashier'], principal: true },
   { a: '/cocina', texto: 'Cocina', icono: ChefHatFijo, roles: ['admin', 'kitchen'], principal: true },
   { a: '/menu', texto: 'Menú', icono: BookOpen, roles: ['admin'], principal: true },
+  { a: '/caja', texto: 'Caja', icono: BanknoteFijo, roles: ['admin', 'cashier'] },
   { a: '/inventario', texto: 'Inventario', icono: PackageFijo, roles: ['admin'], plan: 'inventory' },
   { a: '/reportes', texto: 'Reportes', icono: ChartColumn, roles: ['admin'], plan: 'reports' },
   { a: '/finanzas', texto: 'Finanzas', icono: Wallet, roles: ['admin'], plan: 'financials' },

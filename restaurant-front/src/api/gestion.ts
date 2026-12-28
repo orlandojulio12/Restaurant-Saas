@@ -373,3 +373,37 @@ export const gestionPlan = {
 
   cancelar: async (id: number) => (await api.delete(`/plan-requests/${id}`)).data,
 }
+
+/* ---------------- Caja ---------------- */
+
+/** El turno abierto. Sin dinero a propósito: el cierre es ciego. */
+export type TurnoAbierto = {
+  id: number
+  started_at: string
+  opening_cash: number
+  opened_by: string | null
+  payments: number
+}
+
+export type CierreCaja = {
+  id: number
+  started_at: string
+  ended_at: string | null
+  opened_by: string | null
+  closed_by: string | null
+  opening_cash: number
+  counted_cash: number
+  expected_cash: number
+  /** Contado − esperado: negativo es faltante. */
+  difference: number
+  totals: Record<string, { count: number; amount: number; tips: number }>
+  notes: string | null
+}
+
+export const gestionCaja = {
+  actual: async () => (await api.get<{ shift: TurnoAbierto | null }>('/shifts/current')).data.shift,
+  abrir: async (base: number) => (await api.post<{ id: number }>('/shifts', { opening_cash: base })).data,
+  cerrar: async (id: number, contado: number, notas?: string) =>
+    (await api.post<CierreCaja>(`/shifts/${id}/close`, { counted_cash: contado, notes: notas || undefined })).data,
+  historial: async () => (await api.get<CierreCaja[]>('/shifts')).data,
+}

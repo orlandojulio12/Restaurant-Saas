@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\FinancialController;
 use App\Http\Controllers\Api\FixedCostController;
 use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\PlanRequestController;
@@ -201,6 +202,14 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
     // Una mesa con varios comensales acumula varios pedidos; cobrarlos de uno
     // en uno obligaba a la caja a cuadrar el total a mano.
     Route::post('/payments/table/{table}', [PaymentController::class, 'storeForTable']);
+
+    // Caja: turnos con cierre ciego. La cocina y los meseros no cuadran caja.
+    Route::middleware('role:admin,cashier')->group(function () {
+        Route::get('/shifts/current',       [ShiftController::class, 'current']);
+        Route::post('/shifts',              [ShiftController::class, 'open']);
+        Route::post('/shifts/{shift}/close', [ShiftController::class, 'close']);
+    });
+    Route::get('/shifts', [ShiftController::class, 'index'])->middleware('role:admin');
 
     // Reportes
     Route::middleware('plan.feature:reports')->group(function () {

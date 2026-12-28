@@ -24,6 +24,7 @@ const Finanzas = lazy(() => import('./features/finanzas/Finanzas'))
 const Inicio = lazy(() => import('./features/inicio/Inicio'))
 const Ajustes = lazy(() => import('./features/ajustes/Ajustes'))
 const QrDelLocal = lazy(() => import('./features/ajustes/QrDelLocal'))
+const Caja = lazy(() => import('./features/caja/Caja'))
 const Clientes = lazy(() => import('./features/clientes/Clientes'))
 const Cobrar = lazy(() => import('./features/pedidos/Cobrar'))
 const NuevoPedido = lazy(() => import('./features/pedidos/NuevoPedido'))
@@ -75,6 +76,7 @@ export default function App() {
             <Route path="/inventario" element={<Inventario />} />
             <Route path="/reportes" element={<Reportes />} />
             <Route path="/finanzas" element={<Finanzas />} />
+            <Route path="/caja" element={<Caja />} />
             <Route path="/clientes" element={<Clientes />} />
             <Route path="/ajustes" element={<Ajustes />} />
             <Route path="/ajustes/qr" element={<QrDelLocal />} />
