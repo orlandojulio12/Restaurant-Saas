@@ -197,6 +197,10 @@ export type LineaPedido = {
   notes: string | null
   status: 'pending' | 'preparing' | 'ready' | 'delivered' | 'cancelled'
   additionals?: AdicionalDeLinea[]
+  /** Plato compartido: entre cuántos se dividió. */
+  shared_parts: number | null
+  /** La parte de otro comensal (cantidad 0, solo dinero). */
+  is_share: boolean
 }
 
 export type Pedido = {

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { interpretarError } from '../../api/client'
@@ -13,6 +14,7 @@ import {
   transcurrido,
 } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
+import { claseEntrada } from '../../components/ui'
 
 /** Qué palabra usar para cada avance, desde el punto de vista de quien pulsa. */
 const ACCION: Record<EstadoPedido, string> = {
@@ -29,8 +31,11 @@ const ACCION: Record<EstadoPedido, string> = {
 export default function PedidoDetalle() {
   const { id } = useParams()
   const pedidoId = Number(id)
-  const { sesion } = useSesion()
+  const { sesion, puede } = useSesion()
   const moneda = sesion?.restaurante.currency ?? 'COP'
+  // La línea que se está dividiendo y los nombres escritos.
+  const [dividiendo, setDividiendo] = useState<number | null>(null)
+  const [nombres, setNombres] = useState('')
   const clienteQuery = useQueryClient()
   const navegar = useNavigate()
 
@@ -43,6 +48,22 @@ export default function PedidoDetalle() {
   const avanzar = useMutation({
     mutationFn: (estado: EstadoPedido) => pedidosApi.cambiarEstado(pedidoId, estado),
     onSuccess: () => {
+      clienteQuery.invalidateQueries({ queryKey: ['pedido', pedidoId] })
+      clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
+      clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
+    },
+  })
+
+  const dividir = useMutation({
+    mutationFn: (lineaId: number) =>
+      pedidosApi.dividirPlato(
+        pedidoId,
+        lineaId,
+        nombres.split(',').map((n) => n.trim()).filter(Boolean),
+      ),
+    onSuccess: () => {
+      setDividiendo(null)
+      setNombres('')
       clienteQuery.invalidateQueries({ queryKey: ['pedido', pedidoId] })
       clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
       clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
@@ -69,6 +90,11 @@ export default function PedidoDetalle() {
   const siguientes = SIGUIENTES[pedido.status]
   const avance = siguientes.filter((s) => s !== 'cancelled')
   const puedeCancelar = siguientes.includes('cancelled')
+  // Igual que el backend: mesa, confirmado y sin cobrar; la cocina no divide.
+  const puedeDividir =
+    puede(['admin', 'waiter', 'cashier']) &&
+    Boolean(pedido.table) &&
+    !['proposed', 'closed', 'cancelled'].includes(pedido.status)
 
   return (
     <div className="mx-auto max-w-2xl p-4 lg:p-6">
@@ -123,9 +149,14 @@ export default function PedidoDetalle() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-semibold text-piedra-900">
-                  <span className="cifras mr-1.5 text-piedra-500">{linea.quantity}×</span>
+                  <span className="cifras mr-1.5 text-piedra-500">
+                    {linea.is_share ? `1/${linea.shared_parts}` : `${linea.quantity}×`}
+                  </span>
                   {linea.product_name}
                 </p>
+                {linea.shared_parts && !linea.is_share && (
+                  <p className="mt-0.5 text-sm text-piedra-600">Dividido entre {linea.shared_parts}</p>
+                )}
                 {(linea.additionals ?? []).length > 0 && (
                   <p className="mt-0.5 text-sm text-piedra-500">
                     {linea.additionals!.map((a) => a.additional_name).join(', ')}
@@ -141,6 +172,60 @@ export default function PedidoDetalle() {
                 {dinero(linea.subtotal, moneda)}
               </span>
             </div>
+
+            {puedeDividir && !linea.shared_parts && Number(linea.quantity) > 0 && (
+              dividiendo === linea.id ? (
+                <form
+                  className="mt-3 flex flex-col gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    dividir.mutate(linea.id)
+                  }}
+                >
+                  <label className="text-sm font-medium text-piedra-800" htmlFor={`dividir-${linea.id}`}>
+                    ¿Con quién lo comparte{pedido.diner_name ? ` ${pedido.diner_name}` : ''}? Nombres separados por coma
+                  </label>
+                  <input
+                    id={`dividir-${linea.id}`}
+                    autoFocus
+                    value={nombres}
+                    onChange={(e) => setNombres(e.target.value)}
+                    placeholder="Luis, Marta"
+                    className={claseEntrada}
+                  />
+                  {dividir.error && (
+                    <p role="alert" className="text-sm text-cancelado">{interpretarError(dividir.error).mensaje}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={!nombres.trim() || dividir.isPending}
+                      className="min-h-11 flex-1 rounded-xl bg-marca-600 px-3 text-sm font-semibold text-white disabled:opacity-40"
+                    >
+                      {dividir.isPending ? 'Dividiendo…' : 'Dividir en partes iguales'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDividiendo(null)}
+                      className="min-h-11 rounded-xl px-3 text-sm font-semibold text-piedra-700 ring-1 ring-piedra-300"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button
+                  onClick={() => {
+                    dividir.reset()
+                    setNombres('')
+                    setDividiendo(linea.id)
+                  }}
+                  className="mt-1 -ml-2 min-h-11 rounded-lg px-2 text-sm font-semibold text-marca-700 hover:bg-marca-50"
+                >
+                  Dividir este plato
+                </button>
+              )
+            )}
           </li>
         ))}
       </ul>

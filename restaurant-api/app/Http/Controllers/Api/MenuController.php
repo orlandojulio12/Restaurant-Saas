@@ -229,6 +229,9 @@ class MenuController extends Controller
                     'quantity'    => $item->quantity,
                     'subtotal'    => $item->subtotal,
                     'additionals' => $item->additionals->pluck('additional_name'),
+                    // Plato compartido: entre cuántos, y si esta línea es una parte.
+                    'shared_parts' => $item->shared_parts,
+                    'is_share'     => $item->shared_from_id !== null,
                 ]),
             ]),
             // Lo que le toca a cada uno. El comensal quiere saber lo suyo, no

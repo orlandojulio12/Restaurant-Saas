@@ -48,6 +48,15 @@ export const pedidosApi = {
 
   ver: async (id: number) => (await api.get<Pedido>(`/orders/${id}`)).data,
 
+  /** Divide una línea entre el comensal del pedido y los nombres dados. */
+  dividirPlato: async (pedidoId: number, lineaId: number, comensales: string[]) =>
+    (
+      await api.post<{ order: Pedido; shares: { id: number; diner_name: string; total: number }[] }>(
+        `/orders/${pedidoId}/items/${lineaId}/split`,
+        { diners: comensales },
+      )
+    ).data,
+
   listar: async (
     params: {
       status?: EstadoPedido

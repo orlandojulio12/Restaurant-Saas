@@ -8,6 +8,7 @@ use App\Services\CargaCocina;
 use App\Http\Resources\OrderResource;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantSetting;
@@ -332,6 +333,57 @@ class OrderController extends Controller
             ->whereIn('id', collect($data['items'])->pluck('product_id')->unique())
             ->get()
             ->keyBy('id');
+    }
+
+    /**
+     * Divide un plato entre su comensal y otros de la mesa.
+     *
+     * Solo en pedidos de mesa ya confirmados y aún sin cobrar, y una vez por
+     * línea: dividir una parte otra vez dejaría un rastro que nadie entiende
+     * en la cuenta. Los nombres se comparan sin mayúsculas, igual que en el
+     * reparto, y el del propio pedido no cuenta como otro comensal.
+     */
+    public function splitItem(Request $request, Order $order, OrderItem $item): JsonResponse
+    {
+        $this->authorizeRestaurant($request, $order);
+        abort_if($item->order_id !== $order->id, 404);
+
+        $data = $request->validate([
+            'diners'   => ['required', 'array', 'min:1', 'max:9'],
+            'diners.*' => ['required', 'string', 'max:60'],
+        ]);
+
+        if (!$order->table_id || !in_array($order->status, Order::ACTIVOS, true) || $order->status === 'proposed') {
+            return response()->json([
+                'message' => 'Solo se divide un plato de una mesa con el pedido confirmado y sin cobrar.',
+            ], 422);
+        }
+
+        if ($item->shared_parts !== null || (int) $item->quantity === 0) {
+            return response()->json(['message' => 'Ese plato ya está dividido.'], 422);
+        }
+
+        $propio = mb_strtolower(trim((string) $order->diner_name));
+        $nombres = collect($data['diners'])
+            ->map(fn($n) => trim($n))
+            ->filter(fn($n) => $n !== '' && mb_strtolower($n) !== $propio)
+            ->unique(fn($n) => mb_strtolower($n))
+            ->values();
+
+        if ($nombres->isEmpty()) {
+            return response()->json(['message' => 'Di con quién se comparte: otro nombre que no sea el de este pedido.'], 422);
+        }
+
+        $partes = $this->orders->splitItem($order, $item, $nombres->all(), $request->user()?->id);
+
+        return response()->json([
+            'order'  => new OrderResource($order->fresh(['items.additionals', 'table'])),
+            'shares' => collect($partes)->map(fn(Order $p) => [
+                'id'         => $p->id,
+                'diner_name' => $p->diner_name,
+                'total'      => (float) $p->total,
+            ]),
+        ], 201);
     }
 
     private function authorizeRestaurant(Request $request, Order $order): void

@@ -141,6 +141,69 @@ class OrderService
      * Se llama desde dos sitios —el cambio manual de estado y el registro del
      * pago— y por eso vive aquí: dos implementaciones acabarían divergiendo.
      */
+    /**
+     * Divide una línea entre su comensal y otros de la misma mesa.
+     *
+     * Cada uno recibe un pedido propio en `delivered` con una línea de
+     * cantidad 0 y su parte del precio: entregado porque no hay nada que
+     * cocinar —la cocina no lo ve— y aparte porque el cobro por comensal va
+     * por pedidos. Lo que no da la división exacta se queda en la línea
+     * original, para que la suma cuadre al peso.
+     *
+     * @param string[] $comensales
+     * @return Order[] los pedidos creados
+     */
+    public function splitItem(Order $order, OrderItem $item, array $comensales, ?int $userId): array
+    {
+        return DB::transaction(function () use ($order, $item, $comensales, $userId) {
+            $partes  = count($comensales) + 1;
+            $total   = (float) $item->subtotal;
+            $porParte = floor($total / $partes * 100) / 100;
+            $resto   = round($total - $porParte * ($partes - 1), 2);
+
+            $item->update(['subtotal' => $resto, 'shared_parts' => $partes]);
+            $order->update([
+                'subtotal' => round((float) $order->subtotal - ($total - $resto), 2),
+                'total'    => round((float) $order->total - ($total - $resto), 2),
+            ]);
+
+            $creados = [];
+
+            foreach ($comensales as $nombre) {
+                $parte = Order::create([
+                    'restaurant_id' => $order->restaurant_id,
+                    'table_id'      => $order->table_id,
+                    'user_id'       => $userId,
+                    'type'          => $order->type,
+                    'status'        => 'delivered',
+                    'diner_name'    => $nombre,
+                    'notes'         => "Parte de {$item->product_name}",
+                    'subtotal'      => $porParte,
+                    'tax_amount'    => 0,
+                    'discount_amount' => 0,
+                    'total'         => $porParte,
+                    'delivered_at'  => now(),
+                ]);
+
+                OrderItem::create([
+                    'order_id'       => $parte->id,
+                    'product_id'     => $item->product_id,
+                    'product_name'   => $item->product_name,
+                    'unit_price'     => $porParte,
+                    'quantity'       => 0,
+                    'subtotal'       => $porParte,
+                    'status'         => 'delivered',
+                    'shared_parts'   => $partes,
+                    'shared_from_id' => $item->id,
+                ]);
+
+                $creados[] = $parte;
+            }
+
+            return $creados;
+        });
+    }
+
     public function close(Order $order): Order
     {
         DB::transaction(function () use ($order) {

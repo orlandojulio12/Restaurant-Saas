@@ -163,6 +163,9 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
     // Pedidos
     Route::apiResource('orders', OrderController::class);
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus']);
+    // Un plato compartido: cada comensal paga su parte.
+    Route::post('/orders/{order}/items/{item}/split', [OrderController::class, 'splitItem'])
+        ->middleware('role:admin,waiter,cashier');
     // Cuánto tarda la cocina ahora mismo: nivel, cola y promedio de la última hora.
     Route::get('/kitchen/load', fn(\Illuminate\Http\Request $r, \App\Services\CargaCocina $c) =>
         response()->json($c->estado($r->input('restaurant_id'))));

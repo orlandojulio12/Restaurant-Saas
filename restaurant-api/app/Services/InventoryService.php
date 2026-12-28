@@ -39,7 +39,9 @@ class InventoryService
             foreach ($order->items as $item) {
                 $product = $item->product;
 
-                if (!$product) {
+                // La parte de un plato compartido no se cocina: el plato ya se
+                // descuenta en la línea original.
+                if (!$product || (int) $item->quantity === 0) {
                     continue;
                 }
 

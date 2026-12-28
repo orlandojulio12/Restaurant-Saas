@@ -94,6 +94,8 @@ type RondaMesa = {
   items: {
     product_id: number | null
     additional_ids: number[]
+    shared_parts: number | null
+    is_share: boolean
     name: string
     quantity: number
     subtotal: string
@@ -1285,7 +1287,9 @@ function HojaComanda({
                   <ul className="flex flex-col gap-1.5">
                     {ronda.items.map((item, i) => (
                       <li key={i} className="flex items-baseline gap-3 text-sm">
-                        <span className="cifras shrink-0 text-piedra-500">{item.quantity}×</span>
+                        <span className="cifras shrink-0 text-piedra-500">
+                          {item.is_share ? `1/${item.shared_parts}` : `${item.quantity}×`}
+                        </span>
                         <span className="min-w-0 flex-1 text-piedra-800">
                           {item.name}
                           {item.additionals.length > 0 && (
@@ -1295,7 +1299,7 @@ function HojaComanda({
                         <span className="cifras shrink-0 text-piedra-600">
                           {dinero(item.subtotal, moneda)}
                         </span>
-                        {puedePedir(item.product_id) && (
+                        {!item.is_share && puedePedir(item.product_id) && (
                           <button
                             onClick={() => onPedirIgual(item.product_id as number, item.additional_ids)}
                             aria-label={`Pedir igual: ${item.name}`}

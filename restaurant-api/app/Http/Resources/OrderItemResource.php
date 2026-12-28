@@ -18,6 +18,9 @@ class OrderItemResource extends JsonResource
             'subtotal'     => $this->subtotal,
             'notes'        => $this->notes,
             'status'       => $this->status,
+            // Plato compartido: entre cuántos, y si esta línea es una de las partes.
+            'shared_parts' => $this->shared_parts,
+            'is_share'     => $this->shared_from_id !== null,
             'additionals'  => $this->whenLoaded('additionals', fn() =>
                 $this->additionals->map(fn($a) => [
                     'id'              => $a->id,
