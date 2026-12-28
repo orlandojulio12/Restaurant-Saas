@@ -78,6 +78,8 @@ type MenuPub = {
   }
   table: { id: number; number: string } | null
   table_code_required: boolean
+  /** Menú exprés: la cocina va a tope y hoy faltan los platos lentos. */
+  express?: boolean
   categories: { id: number; name: string; image_url: string | null; products: ProductoPub[] }[]
 }
 
@@ -490,6 +492,11 @@ export default function MenuPublico() {
       )}
 
       <main className="mx-auto max-w-2xl px-5 pb-40 pt-8">
+        {data?.express && (
+          <p className="mb-6 rounded-xl bg-piedra-100 px-4 py-3 text-sm text-piedra-700">
+            Hay mucha gente en este momento: por ahora mostramos los platos que salen más rápido.
+          </p>
+        )}
         {conPlatos.map((categoria) => {
           return (
             <section

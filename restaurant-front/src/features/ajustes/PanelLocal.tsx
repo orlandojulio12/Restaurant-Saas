@@ -163,6 +163,22 @@ export default function PanelLocal() {
             onCambio={(v) => setAjustes({ ...ajustes, food_cost_target: Number(v) })}
           />
 
+          <CampoTexto
+            etiqueta="Cocina saturada a partir de (min)"
+            tipo="number"
+            ayuda="Si los pedidos tardan más que esto, Inicio y la cocina lo avisan"
+            valor={String(ajustes.kitchen_alert_minutes ?? 20)}
+            onCambio={(v) => setAjustes({ ...ajustes, kitchen_alert_minutes: Number(v) })}
+          />
+
+          <CampoTexto
+            etiqueta="Menú exprés: platos de hasta (min)"
+            tipo="number"
+            ayuda="Con el menú exprés encendido, la carta esconde los que tardan más"
+            valor={String(ajustes.express_max_minutes ?? 10)}
+            onCambio={(v) => setAjustes({ ...ajustes, express_max_minutes: Number(v) })}
+          />
+
           {!dePlazoleta && (
             <>
               <Interruptor

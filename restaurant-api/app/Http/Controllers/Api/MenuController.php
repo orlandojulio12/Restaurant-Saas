@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\CargaCocina;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Restaurant;
@@ -21,8 +22,12 @@ class MenuController extends Controller
             ->where('is_active', true)
             ->firstOrFail();
 
+        // Con el menú exprés encendido no salen los platos lentos.
+        $expreso = app(CargaCocina::class)->limiteExpreso($restaurant->id);
+
         $categories = Category::with([
                 'products' => fn($q) => $q->where('is_available', true)
+                    ->when($expreso !== null, fn($q) => $q->where('preparation_time', '<=', $expreso))
                     ->orderBy('sort_order')
                     ->with(['additionalGroups.additionals' => fn($q) => $q->where('is_available', true)]),
             ])
@@ -59,6 +64,8 @@ class MenuController extends Controller
             ],
             // null si el QR no corresponde a ninguna mesa de este restaurante.
             'table'      => $mesa,
+            // La carta lo dice para que no extrañe que falten platos.
+            'express'    => $expreso !== null,
             // Para que la carta sepa si tiene que pedir el código de la mesa.
             'table_code_required' => $this->sesion->requiereCodigo($restaurant->id),
             'categories' => $categories->map(fn($cat) => [

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import AvisoCarga from '../cocina/AvisoCarga'
 import { Link } from 'react-router-dom'
 import { finanzasApi, reportesApi } from '../../api/analitica'
 import { gestionAjustes, gestionInventario } from '../../api/gestion'
@@ -129,6 +130,8 @@ export default function Inicio() {
         </h1>
         <p className="text-sm text-piedra-500">{fechaLarga()}</p>
       </header>
+
+      <AvisoCarga />
 
       {/* Atención: lo único de esta pantalla que pide acción. */}
       <section className="mb-6" aria-label="Avisos">

@@ -34,6 +34,12 @@ class SettingsController extends Controller
         // Qué parte del precio puede irse en ingredientes antes de que el plato
         // salga en rojo. 30-35 % es lo habitual en un restaurante.
         'food_cost_target' => 'float',
+        // Minutos de espera a partir de los cuales la cocina se da por saturada.
+        'kitchen_alert_minutes' => 'int',
+        // Menú exprés: mientras está encendido, la carta del QR esconde los
+        // platos que tardan más de `express_max_minutes`.
+        'express_mode'          => 'bool',
+        'express_max_minutes'   => 'int',
     ];
 
     private const DEFAULTS = [
@@ -48,6 +54,9 @@ class SettingsController extends Controller
         // El 10 % es la costumbre en Colombia.
         'tip_percent'   => 10,
         'food_cost_target' => 35,
+        'kitchen_alert_minutes' => 20,
+        'express_mode'          => false,
+        'express_max_minutes'   => 10,
     ];
 
     public function __construct(private readonly ImageService $images) {}
@@ -100,6 +109,9 @@ class SettingsController extends Controller
             'settings.qr_table_code'   => ['nullable', 'boolean'],
             'settings.tip_percent'     => ['nullable', 'numeric', 'min:0', 'max:30'],
             'settings.food_cost_target' => ['nullable', 'numeric', 'min:5', 'max:90'],
+            'settings.kitchen_alert_minutes' => ['nullable', 'integer', 'min:5', 'max:120'],
+            'settings.express_mode'          => ['nullable', 'boolean'],
+            'settings.express_max_minutes'   => ['nullable', 'integer', 'min:1', 'max:120'],
         ]);
 
         DB::transaction(function () use ($data, $request, $restaurant) {
@@ -220,11 +232,12 @@ class SettingsController extends Controller
         return $salida;
     }
 
-    private function cast(?string $value, string $tipo): string|float|bool|null
+    private function cast(?string $value, string $tipo): string|int|float|bool|null
     {
         return match ($tipo) {
             'bool'  => filter_var($value, FILTER_VALIDATE_BOOL),
             'float' => (float) $value,
+            'int'   => (int) $value,
             default => $value,
         };
     }

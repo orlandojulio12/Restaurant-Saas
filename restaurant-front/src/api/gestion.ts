@@ -275,6 +275,11 @@ export type Ajustes = {
     tip_percent: number
     /** % del precio que pueden llevarse los ingredientes antes de salir en rojo. */
     food_cost_target: number
+    /** Minutos de espera a partir de los cuales la cocina se da por saturada. */
+    kitchen_alert_minutes: number
+    /** Menú exprés: la carta esconde los platos de más de `express_max_minutes`. */
+    express_mode: boolean
+    express_max_minutes: number
   }
 }
 
@@ -406,4 +411,22 @@ export const gestionCaja = {
   cerrar: async (id: number, contado: number, notas?: string) =>
     (await api.post<CierreCaja>(`/shifts/${id}/close`, { counted_cash: contado, notes: notas || undefined })).data,
   historial: async () => (await api.get<CierreCaja[]>('/shifts')).data,
+}
+
+/* ---------------- Carga de la cocina ---------------- */
+
+export type CargaCocina = {
+  level: 'normal' | 'cargada' | 'saturada'
+  threshold: number
+  queue: number
+  preparing: number
+  oldest_minutes: number | null
+  avg_ready_minutes: number | null
+  ready_last_hour: number
+  express: boolean
+  express_max_minutes: number
+}
+
+export const cargaCocina = {
+  leer: async () => (await api.get<CargaCocina>('/kitchen/load')).data,
 }

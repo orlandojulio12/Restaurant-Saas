@@ -7,6 +7,7 @@ import { useAvisoSonoro } from '../../lib/avisoSonoro'
 import { hora, minutosDesde, TIPOS, transcurrido } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import { useCanalCocina } from './useCanalCocina'
+import { resumenCarga, useCargaCocina } from './AvisoCarga'
 
 /**
  * Tablero de cocina.
@@ -40,6 +41,7 @@ export default function Cocina() {
   const clienteQuery = useQueryClient()
   const sonar = useAvisoSonoro()
   const [silencio, setSilencio] = useState(false)
+  const carga = useCargaCocina()
   const [columnaMovil, setColumnaMovil] = useState<EstadoPedido>('pending')
 
   const conexion = useCanalCocina(sesion?.restaurante.id, () => {
@@ -88,6 +90,20 @@ export default function Cocina() {
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold">Cocina</h1>
           <Conexion estado={conexion} />
+          {carga.data && (
+            <span
+              className={`rounded-lg px-2.5 py-1 text-sm font-semibold ${
+                carga.data.level === 'saturada'
+                  ? 'bg-red-600 text-white'
+                  : carga.data.level === 'cargada'
+                    ? 'bg-amber-300 text-piedra-900'
+                    : 'text-white/80'
+              }`}
+            >
+              {resumenCarga(carga.data)}
+              {carga.data.express ? ' · menú exprés' : ''}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1">

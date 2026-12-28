@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Events\OrderStatusUpdated;
 use App\Http\Controllers\Controller;
+use App\Services\CargaCocina;
 use App\Http\Resources\OrderResource;
 use App\Models\Customer;
 use App\Models\Order;
@@ -260,6 +261,23 @@ class OrderController extends Controller
 
         if ($error = $this->validarPedido($data, $restaurant->id)) {
             return $error;
+        }
+
+        // Una carta cargada antes de encender el menú exprés todavía muestra
+        // los platos lentos: se rechazan aquí, que es donde manda.
+        if (($expreso = app(CargaCocina::class)->limiteExpreso($restaurant->id)) !== null) {
+            $lentos = Product::where('restaurant_id', $restaurant->id)
+                ->whereIn('id', collect($data['items'])->pluck('product_id'))
+                ->where('preparation_time', '>', $expreso)
+                ->pluck('name');
+
+            if ($lentos->isNotEmpty()) {
+                return response()->json([
+                    'message' => 'La cocina está a tope y ' . $lentos->join(', ', ' y ') . ' tarda más de la cuenta ahora mismo. Elige otro plato.',
+                    'error'   => 'menu_expreso',
+                    'products' => $lentos->values(),
+                ], 422);
+            }
         }
 
         // Opcional por restaurante: con la confirmación activada el pedido
