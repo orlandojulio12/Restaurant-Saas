@@ -7,6 +7,7 @@ use App\Models\Ingredient;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Restaurant;
+use App\Models\RestaurantSetting;
 use App\Services\InventoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -218,6 +219,59 @@ class InventoryController extends Controller
             'history'    => self::DIAS_DE_HISTORIA,
             'items'      => $lineas,
             'total_cost' => round($lineas->sum('cost'), 2),
+        ]);
+    }
+
+    /**
+     * Margen de cada plato con receta, contra el costo actual de sus ingredientes.
+     *
+     * Un plato sale en rojo cuando sus ingredientes se comen más del precio que
+     * el objetivo del restaurante (`food_cost_target`, 35 % por defecto). Como
+     * cada entrada con precio actualiza el costo del ingrediente, una subida del
+     * proveedor aparece aquí sola. Se sugiere el precio que devolvería el plato
+     * al objetivo, redondeado hacia arriba a la centena.
+     */
+    public function margins(Request $request): JsonResponse
+    {
+        $restaurantId = $request->input('restaurant_id');
+
+        $objetivo = (float) (RestaurantSetting::where('restaurant_id', $restaurantId)
+            ->where('key_name', 'food_cost_target')
+            ->value('value') ?? 35);
+
+        $platos = Product::with('productIngredients.ingredient:id,cost_per_unit')
+            ->where('restaurant_id', $restaurantId)
+            ->whereHas('productIngredients')
+            ->orderBy('name')
+            ->get()
+            ->map(function (Product $p) use ($objetivo) {
+                $precio = (float) $p->price;
+                $costo  = $p->productIngredients->sum(
+                    fn($l) => (float) $l->quantity * (float) ($l->ingredient?->cost_per_unit ?? 0)
+                );
+                $porcentaje = $precio > 0 ? $costo / $precio * 100 : null;
+
+                return [
+                    'product_id'      => $p->id,
+                    'name'            => $p->name,
+                    'price'           => round($precio, 2),
+                    'cost'            => round($costo, 2),
+                    'margin'          => round($precio - $costo, 2),
+                    'food_cost'       => $porcentaje !== null ? round($porcentaje, 1) : null,
+                    'is_red'          => $porcentaje === null || $porcentaje > $objetivo,
+                    'suggested_price' => $porcentaje !== null && $porcentaje > $objetivo
+                        ? ceil($costo / ($objetivo / 100) / 100) * 100
+                        : null,
+                ];
+            })
+            // Lo que más se come el precio, primero.
+            ->sortByDesc(fn($p) => $p['food_cost'] ?? PHP_INT_MAX)
+            ->values();
+
+        return response()->json([
+            'target'    => $objetivo,
+            'red_count' => $platos->where('is_red', true)->count(),
+            'products'  => $platos,
         ]);
     }
 

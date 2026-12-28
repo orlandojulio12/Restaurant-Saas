@@ -31,6 +31,9 @@ class SettingsController extends Controller
         // Propina que la caja sugiere al cobrar, en porcentaje. 0 = no se
         // sugiere. Es voluntaria: el cliente siempre puede quitarla.
         'tip_percent'   => 'float',
+        // Qué parte del precio puede irse en ingredientes antes de que el plato
+        // salga en rojo. 30-35 % es lo habitual en un restaurante.
+        'food_cost_target' => 'float',
     ];
 
     private const DEFAULTS = [
@@ -44,6 +47,7 @@ class SettingsController extends Controller
         'qr_table_code' => true,
         // El 10 % es la costumbre en Colombia.
         'tip_percent'   => 10,
+        'food_cost_target' => 35,
     ];
 
     public function __construct(private readonly ImageService $images) {}
@@ -95,6 +99,7 @@ class SettingsController extends Controller
             'settings.qr_confirm'      => ['nullable', 'boolean'],
             'settings.qr_table_code'   => ['nullable', 'boolean'],
             'settings.tip_percent'     => ['nullable', 'numeric', 'min:0', 'max:30'],
+            'settings.food_cost_target' => ['nullable', 'numeric', 'min:5', 'max:90'],
         ]);
 
         DB::transaction(function () use ($data, $request, $restaurant) {

@@ -39,6 +39,9 @@ export default function FormMovimiento({
   const [tipo, setTipo] = useState<Tipo>('in')
   const [cantidad, setCantidad] = useState('')
   const [motivo, setMotivo] = useState('')
+  // En una entrada, a cuánto se compró. Opcional, pero si se da pasa a ser el
+  // costo del ingrediente y el margen de los platos lo refleja.
+  const [precio, setPrecio] = useState('')
 
   const actual = Number(ingrediente.stock)
   const valor = Number(cantidad || 0)
@@ -56,6 +59,7 @@ export default function FormMovimiento({
         type: tipo,
         ...(esConteo ? { new_stock: valor } : { quantity: valor }),
         reason: motivo || undefined,
+        ...(tipo === 'in' && Number(precio) > 0 ? { unit_cost: Number(precio) } : {}),
       }),
     onSuccess: onGuardado,
   })
@@ -139,6 +143,24 @@ export default function FormMovimiento({
         <div className="mb-4">
           <AvisoError mensaje={`Solo hay ${actual} ${ingrediente.unit}. El stock quedará en 0, no en negativo.`} esLimite />
         </div>
+      )}
+
+      {tipo === 'in' && (
+        <Campo
+          etiqueta={`¿A cuánto el ${ingrediente.unit}?`}
+          ayuda={`(opcional) hoy figura a ${Number(ingrediente.cost_per_unit)}`}
+        >
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            min="0"
+            value={precio}
+            onChange={(e) => setPrecio(e.target.value)}
+            placeholder={String(Number(ingrediente.cost_per_unit))}
+            className={`${claseEntrada} cifras text-right`}
+          />
+        </Campo>
       )}
 
       <Campo etiqueta="Motivo" ayuda="(opcional)">

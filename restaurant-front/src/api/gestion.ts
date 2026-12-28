@@ -130,6 +130,25 @@ export type LineaReceta = {
   current_stock: number
 }
 
+/** Margen de cada plato con receta contra el costo actual de sus ingredientes. */
+export type Margenes = {
+  /** % del precio que pueden llevarse los ingredientes (`food_cost_target`). */
+  target: number
+  red_count: number
+  products: {
+    product_id: number
+    name: string
+    price: number
+    cost: number
+    margin: number
+    /** % del precio que se va en ingredientes; null si el precio es 0. */
+    food_cost: number | null
+    is_red: boolean
+    /** El precio que lo devolvería al objetivo; null si ya está dentro. */
+    suggested_price: number | null
+  }[]
+}
+
 /** La lista de compras: lo que falta para cubrir `days` días sin bajar del mínimo. */
 export type ComprasSugeridas = {
   days: number
@@ -199,6 +218,8 @@ export const gestionInventario = {
   comprasSugeridas: async (dias: number) =>
     (await api.get<ComprasSugeridas>('/inventory/purchases', { params: { days: dias } })).data,
 
+  margenes: async () => (await api.get<Margenes>('/inventory/margins')).data,
+
   mermaDelMes: async () => (await api.get<ResumenMerma>('/inventory/waste')).data,
 
   alertas: async () =>
@@ -249,6 +270,8 @@ export type Ajustes = {
     qr_table_code: boolean
     /** Propina que sugiere la caja, en %. 0 = no se sugiere. */
     tip_percent: number
+    /** % del precio que pueden llevarse los ingredientes antes de salir en rojo. */
+    food_cost_target: number
   }
 }
 

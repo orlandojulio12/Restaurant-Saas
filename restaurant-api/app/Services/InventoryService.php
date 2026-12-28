@@ -184,7 +184,16 @@ class InventoryService
             ? abs($stockAfter - $stockBefore)
             : (float) $quantity;
 
-        $ingredient->update(['stock' => $stockAfter]);
+        // Una entrada con precio deja ese precio como el costo vigente: si el
+        // proveedor subió el arroz, las recetas y el margen de cada plato lo
+        // reflejan desde ya, sin que nadie tenga que editar el ingrediente.
+        $cambios = ['stock' => $stockAfter];
+
+        if ($type === 'in' && $unitCost !== null && $unitCost > 0) {
+            $cambios['cost_per_unit'] = $unitCost;
+        }
+
+        $ingredient->update($cambios);
 
         $movimiento = InventoryMovement::create([
             'restaurant_id' => $ingredient->restaurant_id,

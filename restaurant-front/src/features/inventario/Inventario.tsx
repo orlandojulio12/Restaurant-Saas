@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { interpretarError } from '../../api/client'
 import {
@@ -19,9 +19,10 @@ import { useSesion } from '../auth/SesionContext'
 import FormIngrediente from './FormIngrediente'
 import FormMerma from './FormMerma'
 import ListaCompras from './ListaCompras'
+import ListaMargenes from './ListaMargenes'
 import FormMovimiento from './FormMovimiento'
 
-type Seccion = 'ingredientes' | 'compras' | 'movimientos'
+type Seccion = 'ingredientes' | 'compras' | 'margenes' | 'movimientos'
 
 const TIPO_MOVIMIENTO: Record<Movimiento['type'], { texto: string; clase: string }> = {
   in: { texto: 'Entrada', clase: 'bg-listo-suave text-listo' },
@@ -42,7 +43,11 @@ export default function Inventario() {
   const moneda = sesion?.restaurante.currency ?? 'COP'
   const clienteQuery = useQueryClient()
 
-  const [seccion, setSeccion] = useState<Seccion>('ingredientes')
+  // `?seccion=margenes` llega desde el aviso de Inicio.
+  const [params] = useSearchParams()
+  const [seccion, setSeccion] = useState<Seccion>(
+    (['compras', 'margenes', 'movimientos'] as const).find((v) => v === params.get('seccion')) ?? 'ingredientes',
+  )
 
   // Un producto sin receta no descuenta nada al venderse: el inventario deja
   // de reflejar la realidad sin avisar. No se obliga a tener receta —hay
@@ -86,6 +91,7 @@ export default function Inventario() {
     clienteQuery.invalidateQueries({ queryKey: ['movimientos'] })
     clienteQuery.invalidateQueries({ queryKey: ['merma-mes'] })
     clienteQuery.invalidateQueries({ queryKey: ['compras'] })
+    clienteQuery.invalidateQueries({ queryKey: ['margenes'] })
   }
 
   const borrar = useMutation({
@@ -158,6 +164,7 @@ export default function Inventario() {
         opciones={[
           { valor: 'ingredientes', texto: 'Ingredientes', contador: ingredientes.data?.length },
           { valor: 'compras', texto: 'Compras' },
+          { valor: 'margenes', texto: 'Márgenes' },
           { valor: 'movimientos', texto: 'Movimientos' },
         ]}
       />
@@ -283,6 +290,8 @@ export default function Inventario() {
           onEntrada={setMoviendo}
         />
       )}
+
+      {seccion === 'margenes' && <ListaMargenes moneda={moneda} />}
 
       {seccion === 'movimientos' && (
         <ListaMovimientos

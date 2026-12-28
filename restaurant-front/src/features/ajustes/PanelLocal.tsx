@@ -155,6 +155,14 @@ export default function PanelLocal() {
             onCambio={(v) => setAjustes({ ...ajustes, tip_percent: Number(v) })}
           />
 
+          <CampoTexto
+            etiqueta="Costo de ingredientes objetivo (%)"
+            tipo="number"
+            ayuda="Un plato sale en rojo si sus ingredientes pasan de este % del precio. Lo habitual: 30-35"
+            valor={String(ajustes.food_cost_target ?? 35)}
+            onCambio={(v) => setAjustes({ ...ajustes, food_cost_target: Number(v) })}
+          />
+
           {!dePlazoleta && (
             <>
               <Interruptor
