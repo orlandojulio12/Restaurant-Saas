@@ -151,6 +151,8 @@ export type Zona = {
 
 export type Mesa = {
   id: number
+  /** Mesa compartida de la plazoleta. */
+  shared?: boolean
   number: string
   capacity: number
   qr_code: string

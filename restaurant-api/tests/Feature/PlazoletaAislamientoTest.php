@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Events\TableStatusUpdated;
 use App\Models\FoodCourt;
 use App\Models\FoodCourtAdmin;
+use App\Models\Order;
 use App\Models\Plan;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
@@ -208,6 +209,43 @@ class PlazoletaAislamientoTest extends TestCase
     {
         return FoodCourt::create([
             'name' => $nombre, 'slug' => Str::slug($nombre), 'join_code' => FoodCourt::nuevoCodigo(),
+        ]);
+    }
+
+    public function test_la_sala_de_un_local_es_la_de_la_plazoleta_con_solo_sus_pedidos(): void
+    {
+        $localA = $this->meseroDeLocalA->restaurant;
+        $vecino = $this->restaurante($localA->foodCourt);
+
+        $this->pedidoEnMesa($localA, 30000);
+        $this->pedidoEnMesa($vecino, 99000);
+
+        Sanctum::actingAs($this->meseroDeLocalA);
+
+        $this->getJson('/api/tables')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.number', '5')
+            ->assertJsonPath('0.shared', true)
+            // Lo del vecino no sale: ni en el total ni en el conteo.
+            ->assertJsonPath('0.active_orders_count', 1)
+            ->assertJsonPath('0.active_total', '30000.00');
+    }
+
+    public function test_la_sala_compartida_no_se_ve_desde_otra_plazoleta_ni_un_local_suelto(): void
+    {
+        Sanctum::actingAs($this->meseroDeOtraPlazoleta);
+        $this->getJson('/api/tables')->assertOk()->assertJsonCount(0);
+
+        Sanctum::actingAs($this->meseroSuelto);
+        $this->getJson('/api/tables')->assertOk()->assertJsonCount(0);
+    }
+
+    private function pedidoEnMesa(Restaurant $local, float $total): Order
+    {
+        return Order::create([
+            'restaurant_id' => $local->id, 'table_id' => $this->mesaDePlazoleta->id,
+            'type' => 'dine_in', 'status' => 'pending', 'subtotal' => $total, 'total' => $total,
         ]);
     }
 

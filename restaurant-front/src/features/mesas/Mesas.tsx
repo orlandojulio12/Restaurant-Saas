@@ -36,8 +36,6 @@ export default function Mesas() {
     queryFn: async () => (await api.get<Mesa[]>('/tables')).data,
     // Se refresca sola: la mesa la puede ocupar otro mesero desde su móvil.
     refetchInterval: 20_000,
-    // Un local de plazoleta no tiene mesas propias que pedir.
-    enabled: !plazoleta,
   })
 
   const refrescar = () => clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
@@ -53,21 +51,6 @@ export default function Mesas() {
     return () => clearInterval(id)
   }, [])
 
-  // Hasta que exista la sala compartida. El pedido nuevo sigue a mano: la barra
-  // y lo de llevar no necesitan mesa.
-  if (plazoleta) {
-    return (
-      <div className="p-4 lg:p-6">
-        <Cabecera />
-        <div className="rounded-2xl border border-dashed border-piedra-300 p-10 text-center">
-          <p className="mx-auto max-w-sm font-semibold text-piedra-800">
-            Las mesas son de {plazoleta.name}. La sala compartida llega pronto.
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   if (isLoading) return <Cargando />
   if (isError) return <Fallo onReintentar={refetch} />
 
@@ -78,6 +61,15 @@ export default function Mesas() {
   return (
     <div className="p-4 lg:p-6">
       <Cabecera resumen={`${ocupadas} de ${mesas.length} ocupadas`} />
+
+      {/* La sala de un local de plazoleta es la del lote: ocupación y avisos
+          son de todos; dinero y pedidos, solo los de este local. */}
+      {plazoleta && (
+        <p className="mb-4 rounded-xl bg-piedra-100 px-4 py-3 text-sm text-piedra-700">
+          Sala compartida de {plazoleta.name}. Ves si cada mesa está ocupada y quién llama; los
+          pedidos y totales son solo los de tu local.
+        </p>
+      )}
 
       {fallo && (
         <div className="mb-4">

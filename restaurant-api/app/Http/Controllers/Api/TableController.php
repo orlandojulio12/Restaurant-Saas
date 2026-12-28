@@ -24,11 +24,23 @@ class TableController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $restaurantId = $request->input('restaurant_id');
+        $restaurant   = Restaurant::findOrFail($restaurantId);
+
+        // Un local de plazoleta no tiene mesas propias: su sala es la del lote.
+        // De cada mesa ve si está ocupada y quién llama —eso es de la sala—,
+        // pero de los pedidos solo los suyos: lo que vende el local de al lado
+        // no es asunto suyo, igual que el lote no ve las ventas de nadie.
         $tables = RestaurantTable::with(['zone', 'orders' => fn($q) =>
                 $q->whereNotIn('status', Order::TERMINALES)
+                  ->where('restaurant_id', $restaurantId)
                   ->with('items')
             ])
-            ->where('restaurant_id', $request->input('restaurant_id'))
+            ->when(
+                $restaurant->esDePlazoleta(),
+                fn($q) => $q->where('food_court_id', $restaurant->food_court_id),
+                fn($q) => $q->where('restaurant_id', $restaurantId),
+            )
             ->orderBy('number')
             ->get();
 
