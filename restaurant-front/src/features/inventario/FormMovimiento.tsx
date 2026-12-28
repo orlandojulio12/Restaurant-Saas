@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { diaDe } from '../../lib/formato'
 import { useMutation } from '@tanstack/react-query'
 import { interpretarError } from '../../api/client'
 import { gestionInventario, type Ingrediente } from '../../api/gestion'
@@ -42,6 +43,8 @@ export default function FormMovimiento({
   // En una entrada, a cuánto se compró. Opcional, pero si se da pasa a ser el
   // costo del ingrediente y el margen de los platos lo refleja.
   const [precio, setPrecio] = useState('')
+  // Vencimiento de lo que entra: si se da, el lote rota FEFO y avisa antes de vencer.
+  const [vence, setVence] = useState('')
 
   const actual = Number(ingrediente.stock)
   const valor = Number(cantidad || 0)
@@ -60,6 +63,7 @@ export default function FormMovimiento({
         ...(esConteo ? { new_stock: valor } : { quantity: valor }),
         reason: motivo || undefined,
         ...(tipo === 'in' && Number(precio) > 0 ? { unit_cost: Number(precio) } : {}),
+        ...(tipo === 'in' && vence ? { expires_on: vence } : {}),
       }),
     onSuccess: onGuardado,
   })
@@ -159,6 +163,18 @@ export default function FormMovimiento({
             onChange={(e) => setPrecio(e.target.value)}
             placeholder={String(Number(ingrediente.cost_per_unit))}
             className={`${claseEntrada} cifras text-right`}
+          />
+        </Campo>
+      )}
+
+      {tipo === 'in' && (
+        <Campo etiqueta="¿Cuándo vence?" ayuda="(opcional) para avisarte antes y gastar primero lo más viejo">
+          <input
+            type="date"
+            min={diaDe(new Date().toISOString())}
+            value={vence}
+            onChange={(e) => setVence(e.target.value)}
+            className={claseEntrada}
           />
         </Campo>
       )}

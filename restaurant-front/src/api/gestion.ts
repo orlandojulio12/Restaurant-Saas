@@ -133,6 +133,24 @@ export type LineaReceta = {
   current_stock: number
 }
 
+/** Lotes que vencen pronto o ya vencieron, con lo que queda de cada uno. */
+export type Vencimientos = {
+  days: number
+  batches: {
+    id: number
+    ingredient_id: number
+    name: string
+    unit: string
+    remaining: number
+    expires_on: string
+    /** Negativo: venció hace tantos días. */
+    days_left: number
+    value: number
+  }[]
+  expired: number
+  total_value: number
+}
+
 /** Margen de cada plato con receta contra el costo actual de sus ingredientes. */
 export type Margenes = {
   /** % del precio que pueden llevarse los ingredientes (`food_cost_target`). */
@@ -208,8 +226,15 @@ export const gestionInventario = {
       new_stock?: number
       reason?: string
       unit_cost?: number
+      /** Solo en entradas: abre un lote que rota FEFO. */
+      expires_on?: string
     },
   ) => (await api.post(`/ingredients/${ingredienteId}/movement`, datos)).data,
+
+  vencimientos: async (dias = 3) =>
+    (await api.get<Vencimientos>('/inventory/expiring', { params: { days: dias } })).data,
+
+  tirarLote: async (loteId: number) => (await api.post(`/inventory/batches/${loteId}/discard`)).data,
 
   movimientos: async (params: { ingredient_id?: number; type?: string } = {}) =>
     (await api.get<Paginado<Movimiento>>('/inventory/movements', { params })).data,

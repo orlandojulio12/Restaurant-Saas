@@ -61,6 +61,12 @@ export default function Inicio() {
     enabled: tienePlan('inventory'),
   })
 
+  const vencimientos = useQuery({
+    queryKey: ['vencimientos', 'inicio'],
+    queryFn: () => gestionInventario.vencimientos(1),
+    enabled: tienePlan('inventory'),
+  })
+
   const diario = useQuery({
     queryKey: ['reportes', 'diario', 'inicio'],
     queryFn: () => reportesApi.diario(ultimosDias(14)),
@@ -76,6 +82,7 @@ export default function Inicio() {
   const porConfirmar = propuestas.data?.data.length ?? 0
   const bajoMinimo = alertas.data?.count ?? 0
   const enRojo = margenes.data?.red_count ?? 0
+  const porVencer = vencimientos.data?.batches.length ?? 0
 
   const avisos = [
     porConfirmar > 0 && {
@@ -100,6 +107,14 @@ export default function Inicio() {
       detalle: 'Conviene reponer antes de que falte en plena cena.',
       a: '/inventario',
       accion: 'Ver inventario',
+      tono: 'border-atencion bg-pendiente-suave text-atencion',
+    },
+    porVencer > 0 && {
+      clave: 'vencimientos',
+      texto: `${porVencer} lote${porVencer === 1 ? '' : 's'} vencido${porVencer === 1 ? '' : 's'} o por vencer mañana`,
+      detalle: 'Úsalo primero en cocina, o regístralo como merma si ya no sirve.',
+      a: '/inventario?seccion=vencimientos',
+      accion: 'Ver vencimientos',
       tono: 'border-atencion bg-pendiente-suave text-atencion',
     },
     enRojo > 0 && {

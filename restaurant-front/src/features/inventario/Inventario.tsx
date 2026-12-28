@@ -20,9 +20,10 @@ import FormIngrediente from './FormIngrediente'
 import FormMerma from './FormMerma'
 import ListaCompras from './ListaCompras'
 import ListaMargenes from './ListaMargenes'
+import ListaVencimientos from './ListaVencimientos'
 import FormMovimiento from './FormMovimiento'
 
-type Seccion = 'ingredientes' | 'compras' | 'margenes' | 'movimientos'
+type Seccion = 'ingredientes' | 'compras' | 'margenes' | 'vencimientos' | 'movimientos'
 
 const TIPO_MOVIMIENTO: Record<Movimiento['type'], { texto: string; clase: string }> = {
   in: { texto: 'Entrada', clase: 'bg-listo-suave text-listo' },
@@ -46,7 +47,7 @@ export default function Inventario() {
   // `?seccion=margenes` llega desde el aviso de Inicio.
   const [params] = useSearchParams()
   const [seccion, setSeccion] = useState<Seccion>(
-    (['compras', 'margenes', 'movimientos'] as const).find((v) => v === params.get('seccion')) ?? 'ingredientes',
+    (['compras', 'margenes', 'vencimientos', 'movimientos'] as const).find((v) => v === params.get('seccion')) ?? 'ingredientes',
   )
 
   // Un producto sin receta no descuenta nada al venderse: el inventario deja
@@ -92,6 +93,7 @@ export default function Inventario() {
     clienteQuery.invalidateQueries({ queryKey: ['merma-mes'] })
     clienteQuery.invalidateQueries({ queryKey: ['compras'] })
     clienteQuery.invalidateQueries({ queryKey: ['margenes'] })
+    clienteQuery.invalidateQueries({ queryKey: ['vencimientos'] })
   }
 
   const borrar = useMutation({
@@ -165,6 +167,7 @@ export default function Inventario() {
           { valor: 'ingredientes', texto: 'Ingredientes', contador: ingredientes.data?.length },
           { valor: 'compras', texto: 'Compras' },
           { valor: 'margenes', texto: 'Márgenes' },
+          { valor: 'vencimientos', texto: 'Vencimientos' },
           { valor: 'movimientos', texto: 'Movimientos' },
         ]}
       />
@@ -292,6 +295,8 @@ export default function Inventario() {
       )}
 
       {seccion === 'margenes' && <ListaMargenes moneda={moneda} />}
+
+      {seccion === 'vencimientos' && <ListaVencimientos moneda={moneda} />}
 
       {seccion === 'movimientos' && (
         <ListaMovimientos

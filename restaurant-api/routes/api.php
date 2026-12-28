@@ -192,6 +192,8 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
         Route::get('/inventory/waste',                    [InventoryController::class, 'wasteSummary']);
         Route::get('/inventory/purchases',                [InventoryController::class, 'suggestedPurchases']);
         Route::get('/inventory/margins',                  [InventoryController::class, 'margins']);
+        Route::get('/inventory/expiring',                 [InventoryController::class, 'expiring']);
+        Route::post('/inventory/batches/{batch}/discard', [InventoryController::class, 'discardBatch']);
         Route::post('/products/{product}/waste',          [InventoryController::class, 'wasteProduct']);
 
         // Receta del producto: sin ella no hay nada que descontar al cerrar.

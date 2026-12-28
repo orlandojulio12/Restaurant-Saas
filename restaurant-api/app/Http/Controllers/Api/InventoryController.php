@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ingredient;
+use App\Models\IngredientBatch;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Restaurant;
@@ -28,6 +29,8 @@ class InventoryController extends Controller
             'new_stock' => ['required_if:type,adjustment', 'nullable', 'numeric', 'min:0'],
             'reason'    => ['nullable', 'string', 'max:255'],
             'unit_cost' => ['nullable', 'numeric', 'min:0'],
+            // Solo en entradas: abre un lote que rota FEFO.
+            'expires_on' => ['nullable', 'date', 'after_or_equal:today', 'prohibited_unless:type,in'],
         ]);
 
         $movimiento = $this->inventory->registerMovement(
@@ -38,6 +41,7 @@ class InventoryController extends Controller
             reason:     $data['reason'] ?? null,
             unitCost:   isset($data['unit_cost']) ? (float) $data['unit_cost'] : null,
             userId:     $request->user()?->id,
+            expiresOn:  $data['expires_on'] ?? null,
         );
 
         return response()->json([
@@ -273,6 +277,61 @@ class InventoryController extends Controller
             'red_count' => $platos->where('is_red', true)->count(),
             'products'  => $platos,
         ]);
+    }
+
+    /**
+     * Lo que vence pronto (o ya venció) y todavía queda, lo más urgente arriba.
+     * Los días se cuentan en la fecha local del restaurante.
+     */
+    public function expiring(Request $request): JsonResponse
+    {
+        $data = $request->validate(['days' => ['nullable', 'integer', 'min:0', 'max:60']]);
+
+        $restaurant = Restaurant::findOrFail($request->input('restaurant_id'));
+        $hoy        = $restaurant->localNow()->startOfDay();
+        $hasta      = $hoy->copy()->addDays((int) ($data['days'] ?? 3));
+
+        $lotes = IngredientBatch::with('ingredient:id,name,unit')
+            ->where('restaurant_id', $restaurant->id)
+            ->where('remaining', '>', 0)
+            ->whereDate('expires_on', '<=', $hasta->toDateString())
+            ->orderBy('expires_on')
+            ->get()
+            ->map(fn(IngredientBatch $l) => [
+                'id'            => $l->id,
+                'ingredient_id' => $l->ingredient_id,
+                'name'          => $l->ingredient?->name,
+                'unit'          => $l->ingredient?->unit,
+                'remaining'     => (float) $l->remaining,
+                'expires_on'    => $l->expires_on->toDateString(),
+                // Negativo: ya venció hace tantos días.
+                // Se comparan fechas de calendario: `expires_on` no tiene hora y
+                // medianoche en UTC son las siete de la tarde en Bogotá.
+                'days_left'     => (int) \Illuminate\Support\Carbon::parse($hoy->toDateString())
+                    ->diffInDays(\Illuminate\Support\Carbon::parse($l->expires_on->toDateString()), false),
+                'value'         => round((float) $l->remaining * (float) $l->unit_cost, 2),
+            ]);
+
+        return response()->json([
+            'days'        => (int) ($data['days'] ?? 3),
+            'batches'     => $lotes,
+            'expired'     => $lotes->where('days_left', '<', 0)->count(),
+            'total_value' => round($lotes->sum('value'), 2),
+        ]);
+    }
+
+    /** Tira un lote vencido: merma por lo que queda de él. */
+    public function discardBatch(Request $request, IngredientBatch $batch): JsonResponse
+    {
+        abort_if($batch->restaurant_id !== $request->input('restaurant_id'), 403);
+
+        if ((float) $batch->remaining <= 0) {
+            return response()->json(['message' => 'De ese lote ya no queda nada.'], 422);
+        }
+
+        $movimiento = $this->inventory->discardBatch($batch, $request->user()?->id);
+
+        return response()->json(['movement' => $movimiento], 201);
     }
 
     private function authorizeRestaurant(Request $request, Ingredient $ingredient): void
