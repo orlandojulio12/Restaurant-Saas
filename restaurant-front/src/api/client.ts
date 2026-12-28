@@ -89,7 +89,7 @@ export function interpretarError(error: unknown): FalloApi {
  */
 // `/plazoleta` tiene sesión propia (clientePlazoleta): un token de restaurante
 // caducado no debe sacar de allí al administrador del lote.
-const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/', '/plazoleta']
+const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/', '/plazoleta', '/plataforma']
 
 function enRutaPublica(): boolean {
   // La portada se compara exacta: con `startsWith('/')` todo sería público.
@@ -105,6 +105,14 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !enRutaPublica()) {
       borrarToken()
       window.location.assign('/entrar?expirada=1')
+    }
+
+    // La plataforma suspendió el local: el token sigue vivo pero no abre nada,
+    // y quedarse en el panel mostraría un error en cada pantalla sin decir por qué.
+    const codigo = (error.response?.data as { code?: string } | undefined)?.code
+    if (error.response?.status === 403 && codigo === 'restaurant_suspended' && !enRutaPublica()) {
+      borrarToken()
+      window.location.assign('/entrar?suspendido=1')
     }
 
     return Promise.reject(error)

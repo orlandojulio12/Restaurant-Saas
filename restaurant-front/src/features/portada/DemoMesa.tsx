@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
-import { Check, Minus, Plus } from 'lucide-react'
+import { Check, Minus, Plus, UtensilsCrossed } from 'lucide-react'
 import { variablesDeMarca } from '../../lib/paleta'
 
 /**
@@ -12,9 +12,9 @@ import { variablesDeMarca } from '../../lib/paleta'
  * servidor; los platos y precios son los del restaurante de demostración.
  */
 const PLATOS = [
-  { id: 1, nombre: 'Bandeja Paisa', precio: 25000, foto: '/fotos/bandeja-paisa.webp' },
-  { id: 2, nombre: 'Empanadas x3', precio: 7000, foto: '/fotos/empanadas.webp' },
-  { id: 3, nombre: 'Tres Leches', precio: 8000, foto: '/fotos/tres-leches.webp' },
+  { id: 1, nombre: 'Bandeja Paisa', precio: 25000 },
+  { id: 2, nombre: 'Empanadas x3', precio: 7000 },
+  { id: 3, nombre: 'Tres Leches', precio: 8000 },
 ]
 
 const MARCAS = [
@@ -40,7 +40,9 @@ export default function DemoMesa() {
     <div className="mx-auto w-full max-w-sm">
       <div
         style={variablesDeMarca(marca)}
-        className="overflow-hidden rounded-[2rem] border-8 border-noche-700 bg-piedra-50 text-piedra-900 shadow-2xl"
+        // La demo es una carta de verdad en miniatura: lleva la marca del
+        // local, no la de Talva, igual que la que verá el comensal.
+        className="carta-del-local overflow-hidden rounded-[2rem] border-8 border-verde bg-piedra-50 text-piedra-900 shadow-[0_30px_80px_-20px_rgb(31_58_50/0.45)]"
       >
         <div
           className="px-5 pb-4 pt-5 transition-colors duration-300"
@@ -58,13 +60,14 @@ export default function DemoMesa() {
 
             return (
               <li key={p.id} className="flex items-center gap-3 border-b border-piedra-200 py-3">
-                <img
-                  src={p.foto}
-                  alt={p.nombre}
-                  width={64}
-                  height={64}
-                  className="h-16 w-16 rounded-xl object-cover"
-                />
+                {/* Sin fotos de platos: son de cada restaurante y la portada no
+                    tiene permiso para usarlas. Un hueco con el tono de la marca. */}
+                <span
+                  aria-hidden
+                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca-700 transition-colors duration-300"
+                >
+                  <UtensilsCrossed size={24} />
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{p.nombre}</p>
                   <p className="cifras text-sm text-piedra-600">$ {p.precio.toLocaleString('es-CO')}</p>
@@ -130,10 +133,11 @@ export default function DemoMesa() {
             )}
           </AnimatePresence>
         </div>
+        <p className="pb-3 text-center text-[11px] text-piedra-500">Con tecnología de Talva</p>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-1">
-        <span className="mr-2 text-sm text-piedra-300">El color de tu marca:</span>
+        <span className="mr-2 text-sm text-tinta-suave">Prueba tu color:</span>
         {MARCAS.map((m) => (
           <button
             key={m.hex}
@@ -144,7 +148,7 @@ export default function DemoMesa() {
           >
             <span
               className={`h-6 w-6 rounded-full border-2 transition ${
-                marca === m.hex ? 'scale-125 border-white' : 'border-white/30'
+                marca === m.hex ? 'scale-125 border-verde ring-2 ring-marfil' : 'border-linea'
               }`}
               style={{ background: m.hex }}
             />

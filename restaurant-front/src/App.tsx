@@ -4,6 +4,8 @@ import Layout from './components/Layout'
 import { useSesion } from './features/auth/SesionContext'
 import SesionPlazoleta from './features/plazoleta/SesionPlazoleta'
 import { useSesionPlazoleta } from './features/plazoleta/useSesionPlazoleta'
+import SesionPlataforma from './features/plataforma/SesionPlataforma'
+import { useSesionPlataforma } from './features/plataforma/useSesionPlataforma'
 import type { Rol } from './api/tipos'
 
 // Cada pantalla se descarga al abrirla: quien llega a la portada o escanea un
@@ -33,6 +35,14 @@ const Locales = lazy(() => import('./features/plazoleta/Locales'))
 const MesasPlazoleta = lazy(() => import('./features/plazoleta/MesasPlazoleta'))
 const QrPlazoleta = lazy(() => import('./features/plazoleta/QrPlazoleta'))
 const AjustesPlazoleta = lazy(() => import('./features/plazoleta/AjustesPlazoleta'))
+const PlanPlazoleta = lazy(() => import('./features/plazoleta/PlanPlazoleta'))
+const EntrarPlataforma = lazy(() => import('./features/plataforma/EntrarPlataforma'))
+const LayoutPlataforma = lazy(() => import('./features/plataforma/LayoutPlataforma'))
+const ResumenPlataforma = lazy(() => import('./features/plataforma/Resumen'))
+const SolicitudesPlataforma = lazy(() => import('./features/plataforma/Solicitudes'))
+const CuentasPlataforma = lazy(() => import('./features/plataforma/Cuentas'))
+const PlanesPlataforma = lazy(() => import('./features/plataforma/Planes'))
+const PagosPlataforma = lazy(() => import('./features/plataforma/Pagos'))
 
 export default function App() {
   return (
@@ -80,7 +90,23 @@ export default function App() {
               <Route path="/plazoleta" element={<Locales />} />
               <Route path="/plazoleta/mesas" element={<MesasPlazoleta />} />
               <Route path="/plazoleta/mesas/qr" element={<QrPlazoleta />} />
+              <Route path="/plazoleta/plan" element={<PlanPlazoleta />} />
               <Route path="/plazoleta/ajustes" element={<AjustesPlazoleta />} />
+            </Route>
+          </Route>
+
+          {/* Talva: tercera sesión, la del dueño del producto. */}
+          <Route element={<SesionPlataforma><Outlet /></SesionPlataforma>}>
+            <Route
+              path="/plataforma/entrar"
+              element={<InvitadoPlataforma><EntrarPlataforma /></InvitadoPlataforma>}
+            />
+            <Route element={<ProtegidaPlataforma><LayoutPlataforma /></ProtegidaPlataforma>}>
+              <Route path="/plataforma" element={<ResumenPlataforma />} />
+              <Route path="/plataforma/solicitudes" element={<SolicitudesPlataforma />} />
+              <Route path="/plataforma/cuentas" element={<CuentasPlataforma />} />
+              <Route path="/plataforma/planes" element={<PlanesPlataforma />} />
+              <Route path="/plataforma/pagos" element={<PagosPlataforma />} />
             </Route>
           </Route>
 
@@ -147,6 +173,24 @@ function InvitadoPlazoleta({ children }: { children: ReactNode }) {
 
   if (cargando) return <Esperando />
   if (sesion) return <Navigate to="/plazoleta" replace />
+
+  return <>{children}</>
+}
+
+function ProtegidaPlataforma({ children }: { children: ReactNode }) {
+  const { admin, cargando } = useSesionPlataforma()
+
+  if (cargando) return <Esperando />
+  if (!admin) return <Navigate to="/plataforma/entrar" replace />
+
+  return <>{children}</>
+}
+
+function InvitadoPlataforma({ children }: { children: ReactNode }) {
+  const { admin, cargando } = useSesionPlataforma()
+
+  if (cargando) return <Esperando />
+  if (admin) return <Navigate to="/plataforma" replace />
 
   return <>{children}</>
 }

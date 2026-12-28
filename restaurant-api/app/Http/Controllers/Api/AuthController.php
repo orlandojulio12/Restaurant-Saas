@@ -9,6 +9,7 @@ use App\Models\Restaurant;
 use App\Models\RestaurantSetting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use App\Services\PlanService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -169,6 +170,13 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if (!$user->restaurant->is_active) {
+            return response()->json([
+                'message' => 'Este restaurante está suspendido. Escríbenos para reactivarlo.',
+                'code'    => 'restaurant_suspended',
+            ], 403);
+        }
+
         $user->update(['last_login_at' => now()]);
 
         return response()->json($this->sesion($user, $user->createToken('auth_token')->plainTextToken));
@@ -247,6 +255,15 @@ class AuthController extends Controller
         if (!$plazoleta) {
             throw ValidationException::withMessages([
                 'food_court_code' => 'Ese código de plazoleta no existe.',
+            ]);
+        }
+
+        // El cupo de locales es del plan del lote, no del local que se une.
+        $sinCupo = app(PlanService::class)->foodCourtLimitMessage($plazoleta, 'locals');
+
+        if ($sinCupo) {
+            throw ValidationException::withMessages([
+                'food_court_code' => $sinCupo . ' Avísale al administrador de la plazoleta.',
             ]);
         }
 

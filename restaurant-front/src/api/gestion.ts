@@ -1,5 +1,7 @@
 import { api } from './client'
 import type {
+  EstadoDePlan,
+  SolicitudPlan,
   Mesa,
   Zona,
   Categoria,
@@ -296,4 +298,14 @@ export const gestionSala = {
 
   reiniciarCodigo: async (id: number) =>
     (await api.post<Mesa>(`/tables/${id}/reiniciar-codigo`)).data,
+}
+
+/** El plan del restaurante. Solo admin: el backend da 403 a los demás. */
+export const gestionPlan = {
+  leer: async () => (await api.get<EstadoDePlan>('/subscription')).data,
+
+  solicitar: async (datos: { plan: string; billing_cycle: 'monthly' | 'yearly'; message?: string }) =>
+    (await api.post<SolicitudPlan>('/plan-requests', datos)).data,
+
+  cancelar: async (id: number) => (await api.delete(`/plan-requests/${id}`)).data,
 }

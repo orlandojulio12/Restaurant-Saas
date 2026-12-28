@@ -18,14 +18,14 @@ restaurant-api/
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
     │   │   ├── Controllers/Api/  25 controladores
-    │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, EnsureUserRole, EnsurePlanFeature
+    │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, PlatformScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
     │   ├── Models/           26 modelos
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
     ├── database/migrations/  37 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        39 archivos en Feature · 407 tests en total
+    ├── tests/Feature/        40 archivos en Feature · 431 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -78,13 +78,14 @@ Por lo tanto, **en cualquier controlador nuevo**:
 
 No hay Global Scopes ni Policies; la verificación es manual en cada método.
 
-**Hay dos middleware de inquilino, uno por tipo de cuenta.** `auth:sanctum` acepta
+**Hay tres middleware de cuenta, uno por tipo.** `auth:sanctum` acepta
 el token de cualquier modelo, así que cada uno exige el suyo:
 
 | Alias | Deja pasar | Inyecta | Al resto, 403 |
 |---|---|---|---|
 | `restaurant.scope` | `User` | `restaurant_id` | «Esta sesión no es de un restaurante.» |
 | `food_court.scope` | `FoodCourtAdmin` activo | `food_court_id` | «Esta sesión no es de una plazoleta.» |
+| `platform.scope` | `PlatformAdmin` activo | — | «Esta sesión no es de la plataforma.» |
 
 **Las mesas son la excepción al patrón de arriba.** Las de plazoleta tienen
 `restaurant_id` nulo, así que comparar ese campo no sirve para saber quién las
@@ -152,7 +153,8 @@ ni caja de los locales.**
 | `POST /codigo` | `join_code` nuevo; el viejo deja de servir y nadie sale |
 | `GET /locales` | `id, name, slug, logo_url, brand_color, is_active, created_at` |
 | `DELETE /locales/{restaurant}` | lo saca (204); 409 con pedidos abiertos en mesas del lote |
-| `GET\|POST /mesas`, `PUT\|DELETE /mesas/{mesa}` | mesas compartidas, sin límite de plan; 409 al borrar una con pedidos abiertos |
+| `GET\|POST /mesas`, `PUT\|DELETE /mesas/{mesa}` | mesas compartidas; crear da 403 (`resource: shared_tables`) sin cupo en el plan del lote; 409 al borrar una con pedidos abiertos |
+| `GET /plan`, `POST /plan-requests`, `DELETE /plan-requests/{id}` | el plan del lote y pedir uno mayor |
 
 Un local o una mesa de otra plazoleta dan **404**, no 403. Las imágenes solo se
 suben como archivo (`logo`, `cover`, en `multipart/form-data` con `POST` +
@@ -491,7 +493,14 @@ avisa por log. Cubierto por `tests/Feature/WhatsappBotTest.php` con `Http::fake`
 Seeder: `free` (2 mesas / 20 productos / 20 pedidos día), `basic` ($49.000/mes),
 `pro` ($99.000/mes, todo ilimitado).
 
-**Ningún límite ni flag se valida hoy en el backend** — solo se exponen en el login.
+Cada plan es de un tipo (`audience`): `restaurant` o `food_court`. Los de plazoleta
+limitan `max_locals` y `max_shared_tables` (`PlanService::foodCourt*`) y se siembran
+como `plazoleta_free` / `plazoleta_basic` / `plazoleta_pro`. **Los precios de
+partida son provisionales**: mandan los que se guarden desde el panel de la
+plataforma. `PlanSeeder` usa `firstOrCreate` para no pisarlos, y el contenedor lo
+corre en cada arranque para que un plan nuevo llegue al servidor.
+
+`GET /api/plans` (público) da los de restaurante; con `?para=food_court`, los del lote.
 
 ## Suscripciones (cobro manual)
 
@@ -521,8 +530,27 @@ Reglas del modelo:
 - Sin suscripción vigente = plan gratuito. El registro de un restaurante nuevo no
   crea fila: el plan `free` no necesita respaldo comercial.
 
-`GET /api/subscription` (solo admin) devuelve plan, estado, días restantes e
-historial para que el frontend lo muestre.
+`GET /api/subscription` (solo admin) devuelve plan, estado, días restantes,
+historial, uso de cada cupo, planes disponibles y solicitudes.
+
+**Cambiar de plan cierra el periodo que reemplaza** (`cancelled`). Si quedara
+activo, con dos periodos vivos que terminan el mismo día `vigente()` podía
+devolver el viejo y la renovación no se encadenaba. Por lo mismo `cancel()` cierra
+todos los periodos vivos, no solo el último.
+
+### Solicitudes y panel de la plataforma
+
+`POST /api/plan-requests` (admin) pide un plan; `DELETE` la cancela mientras esté
+pendiente. La regla vive en `PlanRequestService`: plan del mismo tipo de cuenta,
+mayor al actual o renovación del de pago, y una pendiente a la vez. La plazoleta
+hace lo mismo en `/api/plazoleta/plan-requests`.
+
+`/api/plataforma/*` (`PlatformAdmin` + `platform.scope`; login con 5 intentos por
+minuto): `resumen`, `restaurantes` y `plazoletas` (lista, detalle, `POST …/plan`,
+`PUT …/estado`), `solicitudes` (`aprobar`, `rechazar`), `planes` (crear, editar; los
+dos gratuitos no se apagan) y `pagos`. Aprobar llama a `SubscriptionService::activate`
+con el importe recibido; sin importe se guarda el precio del plan × periodos.
+Cubierto por `tests/Feature/PlataformaTest.php`.
 
 ## Convenciones del código
 
@@ -547,7 +575,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **407 tests, 1677 aserciones**
+Los 25 controladores están implementados. Cobertura: **431 tests, 1778 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
@@ -565,6 +593,7 @@ Los 25 controladores están implementados. Cobertura: **407 tests, 1677 asercion
 | Resumen diario (job + comando + schedule) | ✅ |
 | Límites y funciones de plan (`PlanService` + `EnsurePlanFeature`) | ✅ |
 | Suscripciones con cobro manual | ✅ |
+| Planes de plazoleta, solicitudes de plan y panel de la plataforma | ✅ |
 | WebSockets con Reverb | ✅ verificado en vivo |
 | Bot de WhatsApp, adicionales incluidos | ✅ con `Http::fake`; falta probar contra Meta |
 | Documentación OpenAPI (`/docs/api`) | ✅ |

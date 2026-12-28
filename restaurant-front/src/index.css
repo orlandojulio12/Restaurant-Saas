@@ -1,7 +1,12 @@
 @import 'tailwindcss';
+/* La marca Talva: Manrope en titulares y cifras, Inter en la interfaz. Se
+   alojan con la app (variables, solo latín se descarga). Instrument Serif es
+   solo de la portada y se importa allí. */
+@import '@fontsource-variable/manrope/wght.css';
+@import '@fontsource-variable/inter/wght.css';
 
 /*
-  Sistema visual de Restaurante Dinámico.
+  Sistema visual de Talva.
 
   Las decisiones salen de dónde se usa cada pantalla, no de un gusto estético:
   el mozo va de pie con una mano ocupada, la cocina mira una tablet a dos metros
@@ -13,27 +18,36 @@
 
 @theme {
   /* ── Marca ────────────────────────────────────────────────────────────────
-     Tomate asado: el color de una cocina y no el de un panel de software. El
-     600 aguanta texto blanco encima (AA). La carta del QR lo sustituye por el
-     color de cada restaurante cuando lo tiene (`lib/paleta.ts`). */
-  --color-marca-50: #fef4f1;
-  --color-marca-100: #fde6df;
-  --color-marca-200: #fbcabd;
-  --color-marca-300: #f6a18c;
-  --color-marca-400: #ee7358;
-  --color-marca-500: #dd4b29;
-  --color-marca-600: #c4361a;
-  --color-marca-700: #a42b14;
-  --color-marca-800: #872515;
-  --color-marca-900: #702317;
-  --color-marca-950: #3d0e07;
+     El verde Talva (#1F3A32) es el 600: el peso de los botones, que llevan
+     texto blanco encima. Los claros son tintes del mismo verde para fondos de
+     selección. La carta del QR sustituye la escala entera por la del
+     restaurante (`lib/paleta.ts`): esto es la marca del producto, no la suya. */
+  --color-marca-50: #f1f4f1;
+  --color-marca-100: #e2eae5;
+  --color-marca-200: #c6d4cb;
+  --color-marca-300: #9fb5a8;
+  --color-marca-400: #6f8c7e;
+  --color-marca-500: #3f6257;
+  --color-marca-600: #1f3a32;
+  --color-marca-700: #182e28;
+  --color-marca-800: #13251f;
+  --color-marca-900: #0f1d19;
+  --color-marca-950: #0a1310;
 
-  /* Superficie oscura (portada, lateral) y acento cálido. El azafrán solo va
-     sobre oscuro o como relleno con tinta oscura: sobre blanco no se lee. */
-  --color-noche-700: #3a2620;
-  --color-noche-800: #291915;
-  --color-noche-900: #1c100d;
-  --color-azafran: #ffb627;
+  /* El resto de la paleta Talva. La champaña es decorativa —un detalle por
+     vista, nunca texto—; para texto va su versión oscura, que pasa AA sobre
+     marfil. */
+  --color-verde: #1f3a32;
+  --color-mineral: #3e5a63;
+  --color-salvia: #8fa396;
+  --color-champana: #c2a878;
+  --color-champana-texto: #7d6435;
+  --color-marfil: #f7f4ec;
+  --color-arena: #ece6d8;
+  --color-blanco-calido: #fffdf8;
+  --color-tinta: #1b2420;
+  --color-tinta-suave: #5e6b65;
+  --color-linea: #dcd5c5;
 
   /* ── Neutros cálidos ──────────────────────────────────────────────────────
      Con una pizca de amarillo: un gris puro deja la interfaz con aire de
@@ -43,10 +57,11 @@
   --color-piedra-200: #e7e3dc;
   --color-piedra-300: #d5cfc4;
   --color-piedra-400: #b0a99b;
-  /* Oscurecido de #8b8274. El texto secundario se lee tanto sobre blanco como
+  /* Oscurecido de #8b8274, y otra vez de #797164 al llegar el marfil de
+     Talva como fondo del panel: sobre #f7f4ec el anterior daba 4.42. El texto secundario se lee tanto sobre blanco como
      sobre el fondo de pagina, que es algo mas oscuro: con el original daba 3.79
      y no llegaba al 4.5 de WCAG AA en ninguno de los dos. */
-  --color-piedra-500: #797164;
+  --color-piedra-500: #736b5e;
   --color-piedra-600: #6f675b;
   --color-piedra-700: #575047;
   --color-piedra-800: #3b352f;
@@ -89,9 +104,10 @@
      (76 KB, un solo archivo variable para todos los pesos). Es ligeramente
      condensada, así que un total largo cabe sin encogerlo, y tiene carácter
      suficiente para que la app no parezca una hoja de cálculo. */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, sans-serif;
-  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Manrope Variable', system-ui, sans-serif;
+  --font-editorial: 'Instrument Serif', Georgia, serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
 
   /* Escala con saltos amplios: la jerarquía tiene que leerse de lejos, no
@@ -320,16 +336,27 @@ h3 {
   animation-play-state: paused;
 }
 
-.brasas {
+.fondo-verde {
+  /* El verde de la marca con una luz mineral arriba: da profundidad sin meter
+     otro color, y el texto marfil encima sigue pasando AA en cualquier punto. */
   background:
-    radial-gradient(60rem 36rem at 85% -5%, rgb(221 75 41 / 0.38), transparent 65%),
-    radial-gradient(40rem 30rem at -5% 45%, rgb(255 182 39 / 0.16), transparent 65%),
-    var(--color-noche-900);
+    radial-gradient(50rem 30rem at 90% -10%, rgb(62 90 99 / 0.55), transparent 70%),
+    var(--color-verde);
 }
 
 button:not(:disabled),
 [role='button'] {
   cursor: pointer;
+}
+
+/* ── La carta es del restaurante ──────────────────────────────────────────
+   Dentro de la carta del QR (y de su demo en la portada) no manda Talva: la
+   tipografía vuelve a la de antes, neutra y del sistema, y el color lo pone
+   `variablesDeCarta`. Así ningún local lleva la cara del producto. */
+.carta-del-local {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* ── El panel ─────────────────────────────────────────────────────────────

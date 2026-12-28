@@ -302,3 +302,163 @@ export type MesaDePlazoleta = {
   status: EstadoMesa
   qr_code: string
 }
+
+// ── Planes y solicitudes ─────────────────────────────────────────────────────
+// Espejo de `Plan::toPublicArray()`, `SubscriptionController::show`,
+// `Plazoleta\PlanController::show` y `PlanRequestService::presentar`.
+
+export type AudienciaPlan = 'restaurant' | 'food_court'
+export type CicloCobro = 'monthly' | 'yearly'
+export type EstadoSolicitud = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export type PlanPublico = {
+  id: number
+  name: string
+  audience: AudienciaPlan
+  display_name: string
+  price_monthly: number
+  price_yearly: number
+  /** 0 = sin límite, en todos los max_*. */
+  max_tables: number
+  max_products: number
+  max_daily_orders: number
+  max_locals: number
+  max_shared_tables: number
+  has_whatsapp: boolean
+  has_inventory: boolean
+  has_reports: boolean
+  has_financials: boolean
+  is_active: boolean
+}
+
+export type SolicitudPlan = {
+  id: number
+  plan: string | null
+  plan_name: string | null
+  billing_cycle: CicloCobro
+  status: EstadoSolicitud
+  message: string | null
+  requested_by: string | null
+  admin_note: string | null
+  created_at: string | null
+  resolved_at: string | null
+}
+
+export type PagoDePlan = {
+  plan: string | null
+  status: string
+  cycle: CicloCobro
+  from: string
+  to: string
+  reference: string | null
+  amount: number | null
+}
+
+export type UsoDeCupo = { used: number; limit: number }
+
+/** Lo que ve el cliente (restaurante o lote) en su apartado de plan. */
+export type EstadoDePlan = {
+  plan: PlanPublico | null
+  subscription: {
+    status: string
+    billing_cycle: CicloCobro
+    started_at: string
+    expires_at: string
+    days_left: number
+  } | null
+  is_paid: boolean
+  usage: Record<string, UsoDeCupo>
+  available: PlanPublico[]
+  requests: SolicitudPlan[]
+  history: PagoDePlan[]
+}
+
+// ── Plataforma (super admin de Talva) ────────────────────────────────────────
+// Espejo de `Api\Plataforma\*Controller`. Paginación propia: `{ data, meta }`.
+
+export type AdminPlataforma = { id: number; name: string; email: string }
+
+export type PaginaPlataforma<T> = {
+  data: T[]
+  meta: { current_page: number; last_page: number; total: number }
+}
+
+export type ResumenPlataforma = {
+  restaurants: { total: number; suspended: number; paid: number; new_30d: number }
+  food_courts: { total: number; suspended: number; paid: number }
+  pending_requests: number
+  /** Lo registrado como pagado desde el día 1 del mes. */
+  income_month: number
+  /** Lo que entra al mes con las suscripciones vigentes (las anuales, /12). */
+  recurring_month: number
+  by_plan: { name: string; display_name: string; audience: AudienciaPlan; count: number }[]
+  expiring: { type: AudienciaPlan; id: number; name: string; plan_name: string; expires_at: string }[]
+}
+
+type CuentaBase = {
+  id: number
+  name: string
+  slug: string
+  city: string | null
+  logo_url: string | null
+  is_active: boolean
+  created_at: string | null
+  plan: string | null
+  plan_name: string | null
+  expires_at: string | null
+  pending_request: boolean
+}
+
+export type RestauranteDePlataforma = CuentaBase & {
+  food_court: string | null
+  staff: number
+  orders_30d: number
+}
+
+export type PlazoletaDePlataforma = CuentaBase & { locals: number; tables: number }
+
+export type PagoDeCuenta = {
+  id: number
+  plan_name: string | null
+  status: string
+  cycle: CicloCobro
+  from: string
+  to: string
+  reference: string | null
+  amount: number | null
+}
+
+type DetalleBase = {
+  currency: string
+  timezone: string
+  admins: { name: string; email: string; last_login_at: string | null }[]
+  usage: Record<string, UsoDeCupo>
+  history: PagoDeCuenta[]
+  requests: SolicitudPlan[]
+}
+
+export type DetalleRestaurante = RestauranteDePlataforma &
+  DetalleBase & { phone: string | null; address: string | null }
+
+export type DetallePlazoleta = PlazoletaDePlataforma &
+  DetalleBase & {
+    address: string | null
+    restaurants: { id: number; name: string; plan_name: string | null; is_active: boolean }[]
+  }
+
+export type SolicitudDePlataforma = SolicitudPlan & {
+  type: AudienciaPlan
+  account_id: number | null
+  account_name: string | null
+  /** Precio del plan en ese ciclo, para saber cuánto esperar. */
+  price: number | null
+}
+
+export type PagoDePlataforma = PagoDeCuenta & {
+  type: AudienciaPlan
+  account_id: number
+  account_name: string | null
+  created_at: string | null
+}
+
+export type PlanDePlataforma = PlanPublico & { protected: boolean }

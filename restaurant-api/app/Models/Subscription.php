@@ -9,6 +9,7 @@ class Subscription extends Model
 {
     protected $fillable = [
         'restaurant_id',
+        'food_court_id',
         'plan_id',
         'status',
         'billing_cycle',
@@ -16,6 +17,7 @@ class Subscription extends Model
         'current_period_end',
         'cancelled_at',
         'payment_reference',
+        'amount',
     ];
 
     protected function casts(): array
@@ -24,6 +26,7 @@ class Subscription extends Model
             'current_period_start' => 'datetime',
             'current_period_end'   => 'datetime',
             'cancelled_at'         => 'datetime',
+            'amount'               => 'decimal:2',
         ];
     }
 
@@ -40,5 +43,10 @@ class Subscription extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    public function foodCourt(): BelongsTo
+    {
+        return $this->belongsTo(FoodCourt::class);
     }
 }

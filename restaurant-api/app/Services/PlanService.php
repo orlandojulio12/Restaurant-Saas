@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\FoodCourt;
 use App\Models\Order;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
@@ -84,6 +86,56 @@ class PlanService
             'limit'    => $limite,
             'current'  => $actual,
         ], 403));
+    }
+
+    // ── Plazoletas ──────────────────────────────────────────────────────────
+
+    private const RECURSOS_PLAZOLETA = [
+        'locals'        => ['columna' => 'max_locals',        'etiqueta' => 'locales'],
+        'shared_tables' => ['columna' => 'max_shared_tables', 'etiqueta' => 'mesas compartidas'],
+    ];
+
+    /** El plan del lote; sin asignar, el gratuito de plazoleta. */
+    public function foodCourtPlan(FoodCourt $plazoleta): ?Plan
+    {
+        $plazoleta->loadMissing('plan');
+
+        return $plazoleta->plan
+            ?? Plan::where('name', SubscriptionService::PLAN_POR_DEFECTO_PLAZOLETA)->first();
+    }
+
+    /** Cupo del lote. 0 = ilimitado, y sin ningún plan sembrado tampoco hay tope. */
+    public function foodCourtLimit(FoodCourt $plazoleta, string $recurso): int
+    {
+        return (int) ($this->foodCourtPlan($plazoleta)?->{self::RECURSOS_PLAZOLETA[$recurso]['columna']} ?? 0);
+    }
+
+    public function foodCourtUsage(FoodCourt $plazoleta, string $recurso): int
+    {
+        return match ($recurso) {
+            'locals'        => $plazoleta->restaurants()->count(),
+            'shared_tables' => RestaurantTable::where('food_court_id', $plazoleta->id)->count(),
+        };
+    }
+
+    public function foodCourtHasRoom(FoodCourt $plazoleta, string $recurso): bool
+    {
+        $limite = $this->foodCourtLimit($plazoleta, $recurso);
+
+        return $limite <= 0 || $this->foodCourtUsage($plazoleta, $recurso) < $limite;
+    }
+
+    /** El mensaje cuando el lote no tiene cupo; null si lo tiene. */
+    public function foodCourtLimitMessage(FoodCourt $plazoleta, string $recurso): ?string
+    {
+        if ($this->foodCourtHasRoom($plazoleta, $recurso)) {
+            return null;
+        }
+
+        $limite   = $this->foodCourtLimit($plazoleta, $recurso);
+        $etiqueta = self::RECURSOS_PLAZOLETA[$recurso]['etiqueta'];
+
+        return "El plan de la plazoleta permite {$limite} {$etiqueta} y ya llegó al límite.";
     }
 
     private function pedidosDeHoy(Restaurant $restaurant): int

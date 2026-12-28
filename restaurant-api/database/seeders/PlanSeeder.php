@@ -49,10 +49,45 @@ class PlanSeeder extends Seeder
                 'price_monthly'    => 99000,
                 'price_yearly'     => 950000,
             ],
+
+            // ── Plazoletas ─────────────────────────────────────────────────
+            // Se venden aparte: limitan los locales que se unen al lote y sus
+            // mesas compartidas. Precios de partida: se ajustan desde el panel
+            // de la plataforma, no aquí.
+            [
+                'name'              => 'plazoleta_free',
+                'audience'          => 'food_court',
+                'display_name'      => 'Plazoleta Gratis',
+                'max_locals'        => 3,
+                'max_shared_tables' => 10,
+                'price_monthly'     => 0,
+                'price_yearly'      => 0,
+            ],
+            [
+                'name'              => 'plazoleta_basic',
+                'audience'          => 'food_court',
+                'display_name'      => 'Plazoleta',
+                'max_locals'        => 12,
+                'max_shared_tables' => 60,
+                'price_monthly'     => 149000,
+                'price_yearly'      => 1430000,
+            ],
+            [
+                'name'              => 'plazoleta_pro',
+                'audience'          => 'food_court',
+                'display_name'      => 'Plazoleta Pro',
+                'max_locals'        => 0,
+                'max_shared_tables' => 0,
+                'price_monthly'     => 299000,
+                'price_yearly'      => 2870000,
+            ],
         ];
 
         foreach ($plans as $plan) {
-            Plan::updateOrCreate(['name' => $plan['name']], $plan);
+            // firstOrCreate y no updateOrCreate: los precios y límites se editan
+            // desde el panel de la plataforma, y volver a sembrar (la API lo
+            // hace al arrancar con SEED_DEMO) no debe pisarlos.
+            Plan::firstOrCreate(['name' => $plan['name']], $plan);
         }
     }
 }

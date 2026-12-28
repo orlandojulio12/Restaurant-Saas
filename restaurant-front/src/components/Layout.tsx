@@ -5,7 +5,6 @@ import {
   ChefHat,
   Package,
   ReceiptText,
-  UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react'
 import { BookOpen } from './iconos/book-open'
@@ -18,6 +17,8 @@ import { Users } from './iconos/users'
 import { Wallet } from './iconos/wallet'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useSesion } from '../features/auth/SesionContext'
+import { ImagotipoTalva, IsotipoTalva } from './marca/Talva'
+import { LogoDelLocal } from './marca/LogoDelLocal'
 import { useTitulo } from '../lib/useTitulo'
 import type { Rol } from '../api/tipos'
 
@@ -93,14 +94,21 @@ export default function Layout() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-dvh bg-piedra-50">
+    <div className="min-h-dvh bg-marfil">
       {/* Lateral en escritorio */}
-      <aside className="brasas fixed inset-y-0 left-0 hidden w-60 flex-col text-white lg:flex">
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-marca-600">
-            <UtensilsCrossed size={20} aria-hidden />
+      {/* El armazón es de Talva; lo que se administra, del local. Por eso
+          arriba va el producto y justo debajo el restaurante con su logo. */}
+      <aside className="fondo-verde fixed inset-y-0 left-0 hidden w-60 flex-col text-marfil lg:flex">
+        <div className="px-5 pb-4 pt-6">
+          <ImagotipoTalva alto={26} />
+        </div>
+
+        <div className="mx-3 mb-4 flex items-center gap-2.5 rounded-[14px] bg-white/[0.07] p-2.5">
+          <LogoDelLocal nombre={sesion?.restaurante.name ?? ''} logo={sesion?.restaurante.logo_url ?? null} />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold">{sesion?.restaurante.name}</span>
+            <span className="block text-xs text-piedra-200">Tu local</span>
           </span>
-          <span className="truncate font-bold">{sesion?.restaurante.name}</span>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3">
@@ -112,7 +120,7 @@ export default function Layout() {
         <div className="border-t border-white/10 p-3">
           <div className="px-2 pb-2">
             <p className="truncate text-sm font-semibold">{sesion?.usuario.name}</p>
-            <p className="text-xs text-piedra-300">{etiquetaRol(sesion?.usuario.role)}</p>
+            <p className="text-xs text-piedra-200">{etiquetaRol(sesion?.usuario.role)}</p>
           </div>
           <button
             onClick={salir}
@@ -129,8 +137,9 @@ export default function Layout() {
         className="sticky top-0 z-10 flex items-center justify-between border-b
                    border-piedra-200 bg-white px-4 py-3 lg:hidden"
       >
-        <span className="truncate font-bold text-piedra-900">
-          {sesion?.restaurante.name}
+        <span className="flex min-w-0 items-center gap-2.5">
+          <IsotipoTalva alto={26} className="shrink-0 text-verde" />
+          <span className="truncate font-bold text-piedra-900">{sesion?.restaurante.name}</span>
         </span>
         <button
           onClick={salir}
@@ -269,7 +278,7 @@ function EnlaceLateral({ entrada: { a, texto, icono: Icono } }: { entrada: Entra
       onMouseLeave={() => setEncima(false)}
       className={({ isActive }) =>
         `group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
-          isActive ? 'text-noche-900' : 'text-piedra-200 hover:bg-white/10'
+          isActive ? 'text-verde' : 'text-piedra-200 hover:bg-white/10 hover:text-marfil'
         }`
       }
     >
@@ -278,7 +287,7 @@ function EnlaceLateral({ entrada: { a, texto, icono: Icono } }: { entrada: Entra
           {isActive && (
             <motion.span
               layoutId="lateral-activo"
-              className="absolute inset-0 rounded-xl bg-azafran"
+              className="absolute inset-0 rounded-[10px] bg-marfil"
               transition={{ type: 'spring', stiffness: 420, damping: 36 }}
             />
           )}

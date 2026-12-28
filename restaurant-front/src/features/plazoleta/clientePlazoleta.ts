@@ -1,5 +1,7 @@
 import axios, { AxiosError } from 'axios'
 import type {
+  EstadoDePlan,
+  SolicitudPlan,
   LocalDePlazoleta,
   MesaDePlazoleta,
   Plazoleta,
@@ -107,4 +109,14 @@ export const gestionPlazoleta = {
       : (await apiPlazoleta.post<MesaDePlazoleta>('/plazoleta/mesas', datos)).data,
 
   borrarMesa: async (id: number) => apiPlazoleta.delete(`/plazoleta/mesas/${id}`),
+}
+
+/** El plan del lote, aparte del de cada local. */
+export const planPlazoleta = {
+  leer: async () => (await apiPlazoleta.get<EstadoDePlan>('/plazoleta/plan')).data,
+
+  solicitar: async (datos: { plan: string; billing_cycle: 'monthly' | 'yearly'; message?: string }) =>
+    (await apiPlazoleta.post<SolicitudPlan>('/plazoleta/plan-requests', datos)).data,
+
+  cancelar: async (id: number) => (await apiPlazoleta.delete(`/plazoleta/plan-requests/${id}`)).data,
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\FoodCourt;
 use App\Models\Plan;
 use App\Models\Restaurant;
 use App\Models\Subscription;
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Suscripciones con cobro manual.
+ * Suscripciones con cobro manual, de un restaurante o de una plazoleta.
  *
  * No hay pasarela: el restaurante paga por fuera (transferencia, Nequi) y se
  * registra aquí el pago con `php artisan subscription:activate`. El plan del
@@ -21,6 +22,9 @@ class SubscriptionService
     /** Plan al que cae un restaurante cuando se le vence lo pagado. */
     public const PLAN_POR_DEFECTO = 'free';
 
+    /** Y la plazoleta, que tiene sus propios planes. */
+    public const PLAN_POR_DEFECTO_PLAZOLETA = 'plazoleta_free';
+
     /**
      * Registra un pago y deja el plan activo hasta el fin del periodo.
      *
@@ -29,18 +33,33 @@ class SubscriptionService
      * al cliente los días que aún no ha consumido.
      */
     public function activate(
-        Restaurant $restaurant,
+        Restaurant|FoodCourt $restaurant,
         Plan $plan,
         string $cycle = 'monthly',
         int $periods = 1,
         ?string $reference = null,
+        ?float $amount = null,
     ): Subscription {
-        return DB::transaction(function () use ($restaurant, $plan, $cycle, $periods, $reference) {
+        if (($plan->audience ?? 'restaurant') !== $this->audiencia($restaurant)) {
+            throw new \InvalidArgumentException('Ese plan no es para este tipo de cuenta.');
+        }
+
+        return DB::transaction(function () use ($restaurant, $plan, $cycle, $periods, $reference, $amount) {
             $vigente = $this->vigente($restaurant);
 
             $inicio = $vigente && $vigente->plan_id === $plan->id
                 ? $vigente->current_period_end->copy()
                 : $restaurant->localNow();
+
+            // Cambiar de plan reemplaza lo vigente: si se quedara activo, habría
+            // dos periodos vivos a la vez y `vigente()` podría devolver el viejo
+            // —con el mismo final, al renovar no se encadenaría con el nuevo—.
+            if (!$vigente || $vigente->plan_id !== $plan->id) {
+                Subscription::where($this->columna($restaurant), $restaurant->id)
+                    ->whereIn('status', ['active', 'trialing'])
+                    ->where('current_period_end', '>=', now())
+                    ->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+            }
 
             $fin = $inicio->copy();
 
@@ -54,13 +73,16 @@ class SubscriptionService
             // Cada activación deja su propia fila: así queda el historial de
             // pagos recibidos, que es justo lo que hace falta cobrando a mano.
             $suscripcion = Subscription::create([
-                'restaurant_id'        => $restaurant->id,
+                $this->columna($restaurant) => $restaurant->id,
                 'plan_id'              => $plan->id,
                 'status'               => 'active',
                 'billing_cycle'        => $cycle,
                 'current_period_start' => $inicio,
                 'current_period_end'   => $fin,
                 'payment_reference'    => $reference,
+                // Sin importe explícito, el precio del plan en ese momento: los
+                // precios pueden cambiar después y el historial no debe moverse.
+                'amount'               => $amount ?? $this->precio($plan, $cycle) * $periods,
             ]);
 
             $restaurant->update(['plan_id' => $plan->id]);
@@ -72,7 +94,7 @@ class SubscriptionService
     /**
      * Da de baja lo vigente y devuelve el restaurante al plan gratuito.
      */
-    public function cancel(Restaurant $restaurant): ?Subscription
+    public function cancel(Restaurant|FoodCourt $restaurant): ?Subscription
     {
         $vigente = $this->vigente($restaurant);
 
@@ -81,10 +103,14 @@ class SubscriptionService
         }
 
         return DB::transaction(function () use ($restaurant, $vigente) {
-            $vigente->update([
-                'status'       => 'cancelled',
-                'cancelled_at' => now(),
-            ]);
+            // Todos los periodos vivos, no solo el último: un periodo encadenado
+            // por delante seguiría dando el plan de pago.
+            Subscription::where($this->columna($restaurant), $restaurant->id)
+                ->whereIn('status', ['active', 'trialing'])
+                ->where('current_period_end', '>=', now())
+                ->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+
+            $vigente->refresh();
 
             $this->degradar($restaurant);
 
@@ -100,7 +126,7 @@ class SubscriptionService
      */
     public function expireOverdue(): array
     {
-        $vencidas = Subscription::with('restaurant')
+        $vencidas = Subscription::with(['restaurant', 'foodCourt'])
             ->whereIn('status', ['active', 'trialing'])
             ->where('current_period_end', '<', now())
             ->get();
@@ -111,7 +137,7 @@ class SubscriptionService
             DB::transaction(function () use ($suscripcion, &$degradados) {
                 $suscripcion->update(['status' => 'expired']);
 
-                $restaurant = $suscripcion->restaurant;
+                $restaurant = $suscripcion->restaurant ?? $suscripcion->foodCourt;
 
                 if (!$restaurant) {
                     return;
@@ -138,18 +164,42 @@ class SubscriptionService
     /**
      * Suscripción que cubre el momento actual, si la hay.
      */
-    public function vigente(Restaurant $restaurant): ?Subscription
+    public function vigente(Restaurant|FoodCourt $restaurant): ?Subscription
     {
-        return Subscription::where('restaurant_id', $restaurant->id)
+        return Subscription::where($this->columna($restaurant), $restaurant->id)
             ->whereIn('status', ['active', 'trialing'])
             ->where('current_period_end', '>=', now())
             ->latest('current_period_end')
             ->first();
     }
 
-    private function degradar(Restaurant $restaurant): void
+    /** Lo que cuesta un periodo del plan en ese ciclo. */
+    public function precio(Plan $plan, string $cycle): float
     {
-        $gratuito = Plan::where('name', self::PLAN_POR_DEFECTO)->first();
+        return (float) ($cycle === 'yearly' ? $plan->price_yearly : $plan->price_monthly);
+    }
+
+    /** El plan gratuito al que cae cada tipo de cuenta. */
+    public function planPorDefecto(Restaurant|FoodCourt $titular): ?Plan
+    {
+        return Plan::where('name', $titular instanceof FoodCourt
+            ? self::PLAN_POR_DEFECTO_PLAZOLETA
+            : self::PLAN_POR_DEFECTO)->first();
+    }
+
+    public function audiencia(Restaurant|FoodCourt $titular): string
+    {
+        return $titular instanceof FoodCourt ? 'food_court' : 'restaurant';
+    }
+
+    public function columna(Restaurant|FoodCourt $titular): string
+    {
+        return $titular instanceof FoodCourt ? 'food_court_id' : 'restaurant_id';
+    }
+
+    private function degradar(Restaurant|FoodCourt $restaurant): void
+    {
+        $gratuito = $this->planPorDefecto($restaurant);
 
         if ($gratuito) {
             $restaurant->update(['plan_id' => $gratuito->id]);
