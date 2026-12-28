@@ -37,6 +37,7 @@ export const gestionMenu = {
     cuerpo.append('cost', String(datos.cost ?? 0))
     cuerpo.append('preparation_time', String(datos.preparation_time ?? 0))
     cuerpo.append('is_available', datos.is_available ? '1' : '0')
+    cuerpo.append('is_suggested', datos.is_suggested ? '1' : '0')
 
     if (datos.description) cuerpo.append('description', datos.description)
     if (datos.imagen) cuerpo.append('image', datos.imagen)
@@ -78,6 +79,8 @@ export type DatosProducto = {
   description?: string | null
   preparation_time?: number
   is_available: boolean
+  /** Se ofrece en el carrito de la carta («¿Algo más?»). */
+  is_suggested?: boolean
   additional_group_ids?: number[]
   imagen?: File | null
 }

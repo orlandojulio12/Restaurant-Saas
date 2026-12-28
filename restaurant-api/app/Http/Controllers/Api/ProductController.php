@@ -64,6 +64,7 @@ class ProductController extends Controller
                 'cost'             => $data['cost'] ?? 0,
                 'preparation_time' => $data['preparation_time'] ?? 0,
                 'is_available'     => $data['is_available'] ?? true,
+                'is_suggested'     => $data['is_suggested'] ?? false,
                 'sort_order'       => $data['sort_order'] ?? $this->nextSortOrder($restaurantId),
                 'image_url'        => $request->hasFile('image')
                     ? $this->images->store($request->file('image'), "products/{$restaurantId}")
@@ -100,7 +101,7 @@ class ProductController extends Controller
             $anterior = $product->image_url;
 
             $campos = collect($data)
-                ->only(['category_id', 'name', 'description', 'price', 'cost', 'preparation_time', 'is_available', 'sort_order', 'image_url'])
+                ->only(['category_id', 'name', 'description', 'price', 'cost', 'preparation_time', 'is_available', 'is_suggested', 'sort_order', 'image_url'])
                 ->all();
 
             if ($request->hasFile('image')) {
@@ -180,6 +181,7 @@ class ProductController extends Controller
             'cost'                   => ['nullable', 'numeric', 'min:0'],
             'preparation_time'       => ['nullable', 'integer', 'min:0'],
             'is_available'           => ['nullable', 'boolean'],
+            'is_suggested'           => ['nullable', 'boolean'],
             'sort_order'             => ['nullable', 'integer', 'min:0'],
             'image'                  => ['nullable', 'image', 'max:5120'],   // 5 MB
             'image_url'              => ['nullable', 'string', 'max:500'],

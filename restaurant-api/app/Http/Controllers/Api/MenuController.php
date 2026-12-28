@@ -72,6 +72,8 @@ class MenuController extends Controller
                     'image_url'        => $p->image_url,
                     'price'            => $p->price,
                     'preparation_time' => $p->preparation_time,
+                    // Se ofrece en el carrito («¿Algo más?»); lo elige el dueño.
+                    'is_suggested'     => (bool) $p->is_suggested,
                     'additional_groups'=> $p->additionalGroups->map(fn($g) => [
                         'id'             => $g->id,
                         'name'           => $g->name,

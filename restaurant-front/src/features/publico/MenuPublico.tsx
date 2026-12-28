@@ -63,6 +63,7 @@ type ProductoPub = {
   image_url: string | null
   price: string
   preparation_time: number
+  is_suggested: boolean
   additional_groups: GrupoPub[]
 }
 type MenuPub = {
@@ -371,6 +372,16 @@ export default function MenuPublico() {
     [data],
   )
 
+  // «¿Algo más?»: los que marcó el dueño y no están ya en el pedido. Cuatro
+  // como mucho, que es lo que cabe sin que el carrito parezca una segunda carta.
+  const sugeridos = useMemo(
+    () =>
+      [...productosPorId.values()]
+        .filter((p) => p.is_suggested && !carrito.some((l) => l.producto.id === p.id))
+        .slice(0, 4),
+    [productosPorId, carrito],
+  )
+
   function agregar(
     producto: ProductoPub,
     adicionales: AdicionalPub[],
@@ -585,6 +596,13 @@ export default function MenuPublico() {
                   'No pudimos enviar el pedido. Inténtalo otra vez.',
                 )
               : null
+          }
+          sugeridos={sugeridos}
+          onSugerido={(p) =>
+            // Con adicionales obligatorios no se puede añadir a ciegas.
+            p.additional_groups.some((g) => g.is_required && g.additionals.length > 0)
+              ? (setHoja(null), setConfigurando(p))
+              : agregar(p, [], '', 1)
           }
           onCerrar={() => setHoja(null)}
           onCambiarCantidad={(clave, cantidad) =>
@@ -1494,10 +1512,14 @@ function HojaCarrito({
   mesa,
   enviando,
   error,
+  sugeridos,
+  onSugerido,
   onCerrar,
   onCambiarCantidad,
   onEnviar,
 }: {
+  sugeridos: ProductoPub[]
+  onSugerido: (p: ProductoPub) => void
   carrito: Linea[]
   moneda: string
   total: number
@@ -1545,6 +1567,39 @@ function HojaCarrito({
             )
           })}
         </ul>
+
+        {sugeridos.length > 0 && carrito.length > 0 && (
+          <section className="mt-5" aria-labelledby="algo-mas">
+            <h3 id="algo-mas" className="mb-2 font-semibold text-piedra-800">
+              ¿Algo más?
+            </h3>
+            <ul className="flex flex-col gap-2">
+              {sugeridos.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSugerido(p)}
+                    className="flex min-h-13 w-full items-center gap-3 rounded-xl border border-piedra-200 px-3 text-left hover:border-marca-400"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-piedra-800">{p.name}</span>
+                    <span className="cifras shrink-0 text-sm text-piedra-600">{dinero(p.price, moneda)}</span>
+                    <span
+                      aria-hidden
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold"
+                      style={{
+                        background: 'var(--marca-pura, var(--color-marca-700))',
+                        color: 'var(--tinta-marca, #ffffff)',
+                      }}
+                    >
+                      +
+                    </span>
+                    <span className="sr-only">Añadir</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Dónde se come. Va aquí y no por plato: cocina y empaquetado se
             deciden por comanda, y partir una comanda en dos destinos es lo que

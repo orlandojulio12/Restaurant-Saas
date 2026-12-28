@@ -19,6 +19,7 @@ class Product extends Model
         'cost',
         'preparation_time',
         'is_available',
+        'is_suggested',
         'sort_order',
     ];
 
@@ -28,6 +29,7 @@ class Product extends Model
             'price'        => 'decimal:2',
             'cost'         => 'decimal:2',
             'is_available' => 'boolean',
+            'is_suggested' => 'boolean',
         ];
     }
 

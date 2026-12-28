@@ -68,6 +68,21 @@ class ProductControllerTest extends TestCase
         ]);
     }
 
+    public function test_se_marca_para_sugerirlo_en_el_carrito_de_la_carta(): void
+    {
+        $id = $this->postJson('/api/products', [
+            'category_id' => $this->categoria->id, 'name' => 'Limonada', 'price' => 6000,
+        ])->assertCreated()->assertJsonPath('is_suggested', false)->json('id');
+
+        $this->putJson("/api/products/{$id}", ['is_suggested' => true])
+            ->assertOk()
+            ->assertJsonPath('is_suggested', true);
+
+        $this->getJson('/api/menu/mio')
+            ->assertOk()
+            ->assertJsonPath('categories.0.products.0.is_suggested', true);
+    }
+
     public function test_rechaza_una_categoria_de_otro_restaurante(): void
     {
         $ajena = Category::create(['restaurant_id' => $this->otro->id, 'name' => 'De otro']);

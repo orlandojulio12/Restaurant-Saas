@@ -19,6 +19,7 @@ class ProductResource extends JsonResource
             'cost'              => $this->cost,
             'preparation_time'  => $this->preparation_time,
             'is_available'      => $this->is_available,
+            'is_suggested'      => (bool) $this->is_suggested,
             'sort_order'        => $this->sort_order,
             'additional_groups' => $this->whenLoaded('additionalGroups', fn() =>
                 $this->additionalGroups->map(fn($g) => [

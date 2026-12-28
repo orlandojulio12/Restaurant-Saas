@@ -136,6 +136,8 @@ export type Producto = {
   cost: string
   preparation_time: number
   is_available: boolean
+  /** Se ofrece en el carrito de la carta («¿Algo más?»). */
+  is_suggested: boolean
   sort_order: number
   additional_groups?: GrupoAdicionales[]
 }

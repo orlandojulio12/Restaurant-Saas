@@ -37,6 +37,7 @@ export default function FormProducto({
   const [costo, setCosto] = useState(producto ? String(Number(producto.cost)) : '')
   const [minutos, setMinutos] = useState(String(producto?.preparation_time ?? 0))
   const [disponible, setDisponible] = useState(producto?.is_available ?? true)
+  const [sugerido, setSugerido] = useState(producto?.is_suggested ?? false)
   const [imagen, setImagen] = useState<File | null>(null)
   const [gruposElegidos, setGruposElegidos] = useState<number[]>(
     (producto?.additional_groups ?? []).map((g) => g.id),
@@ -53,6 +54,7 @@ export default function FormProducto({
           cost: Number(costo || 0),
           preparation_time: Number(minutos || 0),
           is_available: disponible,
+          is_suggested: sugerido,
           additional_group_ids: gruposElegidos,
           imagen,
         },
@@ -246,6 +248,21 @@ export default function FormProducto({
           Disponible
           <span className="block text-xs text-piedra-500">
             Al agotarse, desmárcalo en vez de eliminarlo: conserva el histórico.
+          </span>
+        </span>
+      </label>
+
+      <label className="mt-2 flex min-h-12 items-center gap-3 rounded-xl border border-piedra-300 px-3.5">
+        <input
+          type="checkbox"
+          checked={sugerido}
+          onChange={(e) => setSugerido(e.target.checked)}
+          className="h-5 w-5 accent-marca-600"
+        />
+        <span className="flex-1 text-sm text-piedra-800">
+          Sugerirlo en el carrito
+          <span className="block text-xs text-piedra-600">
+            La carta lo ofrece en «¿Algo más?» antes de enviar el pedido. Funciona mejor con bebidas y postres.
           </span>
         </span>
       </label>
