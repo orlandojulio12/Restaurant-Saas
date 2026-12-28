@@ -669,8 +669,8 @@ Los 25 controladores están implementados. Cobertura: **491 tests, 2025 asercion
 
 | Módulo | Estado |
 |---|---|
-| Migraciones (37), modelos (26), seeders | ✅ |
-| Plazoleta, fase 1: cuentas, código, locales y mesas compartidas | ✅ |
+| Migraciones (46), modelos (30), seeders | ✅ |
+| Plazoleta, fases 1 y 2: cuentas, código, locales, mesas y sala compartidas | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
 | Código de mesa, llamar al mesero y pedir la cuenta | ✅ |
