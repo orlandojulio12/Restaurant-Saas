@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Events\OrderStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderResource;
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Restaurant;
@@ -104,6 +105,13 @@ class OrderController extends Controller
         if (isset($data['table_id'])
             && !RestaurantTable::where('restaurant_id', $restaurantId)->whereKey($data['table_id'])->exists()) {
             throw ValidationException::withMessages(['table_id' => 'Esa mesa no es de este local.']);
+        }
+
+        // Lo mismo con el cliente: la respuesta del pedido trae su nombre y su
+        // teléfono, así que un id ajeno filtraría la agenda de otro local.
+        if (isset($data['customer_id'])
+            && !Customer::where('restaurant_id', $restaurantId)->whereKey($data['customer_id'])->exists()) {
+            throw ValidationException::withMessages(['customer_id' => 'Ese cliente no es de este local.']);
         }
 
         if ($error = $this->validarPedido($data, $restaurantId)) {

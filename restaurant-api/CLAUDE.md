@@ -25,7 +25,7 @@ restaurant-api/
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
     ├── database/migrations/  37 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        38 archivos en Feature · 402 tests en total
+    ├── tests/Feature/        39 archivos en Feature · 407 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -547,7 +547,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **402 tests, 1659 aserciones**
+Los 25 controladores están implementados. Cobertura: **407 tests, 1677 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
