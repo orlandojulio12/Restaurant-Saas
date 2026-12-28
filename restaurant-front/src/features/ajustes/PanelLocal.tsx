@@ -213,11 +213,13 @@ export function Interruptor({
   ayuda,
   activo,
   onCambio,
+  deshabilitado,
 }: {
   etiqueta: string
   ayuda?: string
   activo: boolean
   onCambio: (v: boolean) => void
+  deshabilitado?: boolean
 }) {
   // La fila entera es el control, no solo el interruptor: encerrado en un
   // <label>, pulsar el texto no hacía nada y el objetivo real eran 28 px.
@@ -226,9 +228,10 @@ export function Interruptor({
       type="button"
       role="switch"
       aria-checked={activo}
+      disabled={deshabilitado}
       onClick={() => onCambio(!activo)}
       className="flex min-h-13 w-full items-center justify-between gap-4 rounded-xl
-                 px-1 text-left transition hover:bg-piedra-50"
+                 px-1 text-left transition hover:bg-piedra-50 disabled:cursor-not-allowed disabled:opacity-60"
     >
       <span>
         <span className="text-sm font-medium text-piedra-700">{etiqueta}</span>

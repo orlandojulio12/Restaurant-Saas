@@ -20,6 +20,15 @@ class RestaurantScope
             return response()->json(['message' => 'Esta sesión no es de un restaurante.'], 403);
         }
 
+        // Suspendido desde el panel de la plataforma: el personal no entra hasta
+        // que se reactive. El código distingue esto de un 403 de rol.
+        if ($user->restaurant && !$user->restaurant->is_active) {
+            return response()->json([
+                'message' => 'Este restaurante está suspendido. Escríbenos para reactivarlo.',
+                'code'    => 'restaurant_suspended',
+            ], 403);
+        }
+
         $request->merge(['restaurant_id' => $user->restaurant_id]);
 
         return $next($request);

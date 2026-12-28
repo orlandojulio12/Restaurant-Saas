@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role'             => \App\Http\Middleware\EnsureUserRole::class,
             'restaurant.scope' => \App\Http\Middleware\RestaurantScope::class,
             'food_court.scope' => \App\Http\Middleware\FoodCourtScope::class,
+            'platform.scope'   => \App\Http\Middleware\PlatformScope::class,
             'plan.feature'     => \App\Http\Middleware\EnsurePlanFeature::class,
         ]);
     })

@@ -219,8 +219,8 @@ export function BotonPrimario({
   return (
     <button
       {...resto}
-      className={`min-h-12 rounded-xl bg-marca-600 px-4 font-semibold text-white transition
-                  hover:bg-marca-700 disabled:opacity-40 ${resto.className ?? ''}`}
+      className={`min-h-12 rounded-[10px] bg-marca-600 px-4 font-display font-bold text-white transition
+                  hover:bg-marca-700 active:scale-[0.98] disabled:opacity-40 ${resto.className ?? ''}`}
     >
       {children}
     </button>
@@ -234,7 +234,7 @@ export function BotonSecundario({
   return (
     <button
       {...resto}
-      className={`min-h-12 rounded-xl border border-piedra-300 px-4 font-semibold
+      className={`min-h-12 rounded-[10px] border border-piedra-300 px-4 font-display font-bold
                   text-piedra-700 transition hover:bg-piedra-100 disabled:opacity-40
                   ${resto.className ?? ''}`}
     >

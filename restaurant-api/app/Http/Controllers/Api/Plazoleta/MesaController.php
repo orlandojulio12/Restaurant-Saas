@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\Plazoleta;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\FoodCourt;
 use App\Models\RestaurantTable;
+use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -30,6 +32,16 @@ class MesaController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate($this->reglas($request));
+
+        $plazoleta = FoodCourt::findOrFail($request->input('food_court_id'));
+        $mensaje   = app(PlanService::class)->foodCourtLimitMessage($plazoleta, 'shared_tables');
+
+        if ($mensaje) {
+            return response()->json([
+                'message'  => $mensaje . ' Pide un plan mayor para seguir.',
+                'resource' => 'shared_tables',
+            ], 403);
+        }
 
         $mesa = RestaurantTable::create([
             'capacity'      => 4,

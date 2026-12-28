@@ -11,7 +11,7 @@ El backend está en `../restaurant-api`, con su propio CLAUDE.md.
 - **Tailwind 4** con tokens en `@theme` (`src/index.css`), sin `tailwind.config.js`
 - **TanStack Query 5** para el estado del servidor; no hay Redux ni Zustand
 - **React Router 7**
-- **axios** con tres clientes: el del restaurante, el público y el de la plazoleta
+- **axios** con cuatro clientes: el del restaurante, el público, el de la plazoleta y el de la plataforma
 - **qrcode** para la hoja de códigos imprimibles
 
 El proxy de Vite manda `/api` y `/storage` al 8000, así que en desarrollo no hay
@@ -32,6 +32,7 @@ src/
 │   ├── inventario/ ingredientes, movimientos, recetas
 │   ├── reportes/ · finanzas/ · clientes/ · ajustes/ · inicio/
 │   ├── plazoleta/ panel del administrador del lote — sesión aparte
+│   ├── plataforma/ panel de Talva (super admin) — tercera sesión
 │   └── publico/  menú del QR — sin sesión
 └── lib/          formato.ts (dinero, fechas, estados), paleta, tiempo real, aviso sonoro
 ```
@@ -87,6 +88,26 @@ Ajustes no tiene la pestaña de mesas ni los dos interruptores del QR, y no env�
 `currency` ni `timezone` (el backend daría 422); Mesas muestra un aviso en lugar
 del plano. `Registro` admite el código del lote y se prellena desde `?codigo=`,
 que es el enlace que comparte el administrador.
+
+## El plan del cliente (`components/plan/PanelPlan.tsx`)
+
+Una sola pantalla para el restaurante (pestaña «Plan» de Ajustes, o
+`/ajustes?seccion=plan`) y para el lote (`/plazoleta/plan`): recibe la API y la
+clave de consulta, y muestra plan, uso de cada cupo, planes a la venta, la
+solicitud en curso y los pagos. Solicitar no cobra nada: avisa a la plataforma.
+Las características se escriben sin el bot de WhatsApp, que no se anuncia.
+
+## La plataforma (`features/plataforma`)
+
+El panel del dueño de Talva en `/plataforma`: resumen, solicitudes, cuentas,
+planes y pagos. **Tercera sesión**, con su cliente (`clientePlataforma.ts`) y su
+token (`rd_plataforma_token`), igual que la plazoleta; por eso `/plataforma` va en
+`RUTAS_PUBLICAS`. No tiene registro: la cuenta se crea con `php artisan
+platform:admin`.
+
+Si la plataforma suspende un restaurante, el backend responde 403
+`restaurant_suspended` y el interceptor de `api/client.ts` lo saca a
+`/entrar?suspendido=1`, que lo explica.
 
 ## La carta del QR (`features/publico`)
 
@@ -165,9 +186,10 @@ del código trae `error` y `retry_after`; el límite de peticiones llega pelado.
 ## Portada, movimiento y SEO
 
 `/` sin sesión es la portada (`features/portada`): lo único del panel que un
-buscador puede leer. Lo que afirma tiene que existir en la aplicación y los
-precios se copian a mano de `PlanSeeder` — si cambian allí, hay que cambiarlos en
-`Portada.tsx` y en el JSON-LD de `index.html`. El bot de WhatsApp no se anuncia
+buscador puede leer. Lo que afirma tiene que existir en la aplicación. **Los
+precios salen de `GET /plans`**, que edita la plataforma; `PLANES` en
+`Portada.tsx` es solo la copia de respaldo mientras cargan. El JSON-LD de
+`index.html` es estático: si cambian los precios, hay que tocarlo a mano. El bot de WhatsApp no se anuncia
 porque nunca ha hablado con Meta.
 
 Las animaciones son **Animate UI** (`@animate-ui/react`, licencia MIT + Commons
@@ -194,11 +216,22 @@ instalada en `.claude/skills/frontend-design`.
 está dentro de una. Un rótulo con `tracking-[0.18em]` salía en `-0.231px`. En
 titulares, el interletraje va en línea.
 
-**Tipografía en dos papeles.** El texto de interfaz usa la pila del sistema —ya
-está en el dispositivo y se pinta sin descargar nada, que en una tablet de gama
-baja se nota. Los titulares y las cifras usan Bricolage Grotesque, alojada en
-`public/fuentes/` (76 KB, variable). Se aplica por elemento (`h1`, `h2`, `h3`,
+**La marca es Talva, y solo del producto.** Portada, entrada y armazón de los
+dos paneles llevan Talva: verde `#1F3A32` (es `marca-600`), marfil de fondo,
+logo en `components/marca/Talva.tsx` (geometría de `../marca/talva/svg/`) y la
+identidad del local justo debajo (`LogoDelLocal`). **La carta del QR no**: va
+envuelta en `.carta-del-local`, que devuelve la tipografía neutra, y su color sale
+de `variablesDeCarta` —sin `brand_color`, el tomate de siempre, nunca el verde de
+Talva—. Talva solo firma al pie con «Con tecnología de Talva».
+
+**Sin fotos de platos en la portada ni en la entrada.** Son de los restaurantes y
+no hay permiso para usarlas como publicidad, aunque sean las del local de prueba.
+
+**Tipografía.** Inter en la interfaz, Manrope en titulares, cifras y botones
+(`@fontsource-variable/*`, importadas en `index.css`), Instrument Serif solo en la
+portada (importada en `Portada.tsx`). Se aplica por elemento (`h1`, `h2`, `h3`,
 `.cifras`), no clase por clase, para que ninguna pantalla nueva se quede atrás.
+Bricolage Grotesque queda solo para la carta.
 
 **Elevación con significado**: `.alzado` para lo que responde al toque, `.flotante`
 para lo que tapa la pantalla, plano para lo que solo agrupa.

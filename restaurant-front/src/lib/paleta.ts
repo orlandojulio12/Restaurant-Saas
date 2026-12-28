@@ -225,3 +225,35 @@ export function variablesDeMarca(hex: string | null | undefined): Record<string,
 
   return vars
 }
+
+/**
+ * La carta de un local que aún no eligió color. No puede caer en la escala por
+ * defecto del `@theme`, que ahora es el verde de Talva: el comensal vería la
+ * marca del producto en vez de la del restaurante. Se queda con el tomate de
+ * siempre, que es neutro respecto a Talva y ya está medido.
+ */
+const CARTA_SIN_MARCA: Escala = {
+  50: '#fef4f1',
+  100: '#fde6df',
+  200: '#fbcabd',
+  300: '#f6a18c',
+  400: '#ee7358',
+  500: '#dd4b29',
+  600: '#c4361a',
+  700: '#a42b14',
+  800: '#872515',
+  900: '#702317',
+  950: '#3d0e07',
+}
+
+/** Las variables de la carta: la marca del local o, sin ella, la neutra. */
+export function variablesDeCarta(hex: string | null | undefined): Record<string, string> {
+  const propias = variablesDeMarca(hex)
+  if (Object.keys(propias).length > 0) return propias
+
+  const vars: Record<string, string> = {}
+  for (const [peso, color] of Object.entries(CARTA_SIN_MARCA)) {
+    vars[`--color-marca-${peso}`] = color
+  }
+  return vars
+}

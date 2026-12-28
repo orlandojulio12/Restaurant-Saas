@@ -116,14 +116,40 @@ nulo que inyectaría coincidiría con el de las mesas compartidas.
 Un local entra escribiendo el código del lote al registrarse (o abriendo
 `/registro?codigo=…`), y hereda su moneda y zona horaria, que ya no puede cambiar.
 
+**El lote tiene su propio plan**, aparte del de cada local (`plans.audience =
+food_court`, `food_courts.plan_id`; nulo = `plazoleta_free`). Limita cuántos locales
+se unen (`max_locals`, se comprueba al registrarse con el código) y cuántas mesas
+compartidas hay (`max_shared_tables`). Lo de cada cocina lo paga cada local.
+
 **Hecha la fase 1**: cuentas, códigos, mesas compartidas con sus QR y el panel del
 lote. La sala compartida en el panel de los locales aún no existe, y las reglas
 del lote (código de mesa, confirmación del mesero, pedidos cruzados) se guardan
 pero todavía no se aplican.
 
+## La plataforma (super admin)
+
+Tercera cuenta, la del dueño de Talva: `PlatformAdmin`, rutas `/api/plataforma`
+con `platform.scope` y panel `/plataforma`. Ve restaurantes y plazoletas, su plan,
+su uso y quién los administra —**nunca sus ventas ni pedidos**—; cambia planes,
+suspende cuentas (`is_active`; 403 `restaurant_suspended` / `food_court_suspended`),
+edita precios y límites, y lleva el libro de pagos.
+
+**No hay pasarela.** El cliente pide un plan desde su panel (`plan_requests`), paga
+por fuera y la plataforma aprueba: aprobar es lo que activa el plan y registra el
+importe en `subscriptions.amount`. Una solicitud pendiente a la vez, y solo hacia
+un plan mayor o renovando el de pago.
+
+**No hay registro de esta cuenta por API.** Se crea en el servidor:
+
+```bash
+php artisan platform:admin tu@correo.com --name="Tu nombre"
+```
+
+En local, el sembrado crea `superadmin@test.com` / `password`; fuera de local, no.
+
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **407 tests** en el
+Backend y panel completos y verificados de punta a punta. **431 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Despliegue

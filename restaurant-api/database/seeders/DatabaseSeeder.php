@@ -15,5 +15,14 @@ class DatabaseSeeder extends Seeder
             MenuSeeder::class,
             TableSeeder::class,
         ]);
+
+        // Solo en local: en un servidor la cuenta se crea a mano con
+        // `php artisan platform:admin`, nunca con una contraseña conocida.
+        if (app()->isLocal()) {
+            \App\Models\PlatformAdmin::firstOrCreate(
+                ['email' => 'superadmin@test.com'],
+                ['name' => 'Super admin', 'password' => 'password', 'is_active' => true],
+            );
+        }
     }
 }

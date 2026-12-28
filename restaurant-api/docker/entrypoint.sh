@@ -14,6 +14,10 @@ php artisan event:cache
 if [ "$RUN_MIGRATIONS" = "true" ]; then
     php artisan migrate --force
 
+    # Los planes se siembran siempre: el seeder solo crea los que faltan, así que
+    # un plan nuevo llega al servidor y los precios editados en el panel no se pisan.
+    php artisan db:seed --class=PlanSeeder --force
+
     # La demo arranca con el restaurante sembrado, pero solo la primera vez:
     # sembrar sobre datos reales pisaría usuarios y menú.
     if [ "$SEED_DEMO" = "true" ]; then

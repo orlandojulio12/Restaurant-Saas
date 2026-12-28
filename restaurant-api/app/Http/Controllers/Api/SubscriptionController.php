@@ -5,19 +5,25 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Restaurant;
 use App\Models\Subscription;
+use App\Models\PlanRequest;
+use App\Services\PlanRequestService;
+use App\Services\PlanService;
 use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class SubscriptionController extends Controller
 {
-    public function __construct(private readonly SubscriptionService $subscriptions) {}
+    public function __construct(
+        private readonly SubscriptionService $subscriptions,
+        private readonly PlanService $plans,
+    ) {}
 
     /**
      * Estado de la suscripción del restaurante y su historial de pagos.
      *
-     * No hay alta ni cobro por API: los pagos se reciben por fuera y se
-     * registran con `php artisan subscription:activate`.
+     * No hay cobro por API: el restaurante pide un plan (`plan-requests`), paga
+     * por fuera y el administrador de la plataforma lo activa.
      */
     public function show(Request $request): JsonResponse
     {
@@ -25,19 +31,7 @@ class SubscriptionController extends Controller
         $vigente    = $this->subscriptions->vigente($restaurant);
 
         return response()->json([
-            'plan' => [
-                'name'           => $restaurant->plan->name,
-                'display_name'   => $restaurant->plan->display_name,
-                'price_monthly'  => (float) $restaurant->plan->price_monthly,
-                'price_yearly'   => (float) $restaurant->plan->price_yearly,
-                'max_tables'     => (int) $restaurant->plan->max_tables,
-                'max_products'   => (int) $restaurant->plan->max_products,
-                'max_daily_orders' => (int) $restaurant->plan->max_daily_orders,
-                'has_whatsapp'   => (bool) $restaurant->plan->has_whatsapp,
-                'has_inventory'  => (bool) $restaurant->plan->has_inventory,
-                'has_reports'    => (bool) $restaurant->plan->has_reports,
-                'has_financials' => (bool) $restaurant->plan->has_financials,
-            ],
+            'plan' => $restaurant->plan->toPublicArray(),
             'subscription' => $vigente ? [
                 'status'        => $vigente->status,
                 'billing_cycle' => $vigente->billing_cycle,
@@ -59,7 +53,21 @@ class SubscriptionController extends Controller
                     'from'       => $s->current_period_start->toDateString(),
                     'to'         => $s->current_period_end->toDateString(),
                     'reference'  => $s->payment_reference,
+                    'amount'     => $s->amount !== null ? (float) $s->amount : null,
                 ]),
+            // Cuánto lleva gastado de cada cupo, para que sepa por qué subir.
+            'usage' => collect(['tables', 'products', 'daily_orders'])->mapWithKeys(fn($r) => [
+                $r => ['used' => $this->plans->usageFor($restaurant, $r), 'limit' => $this->plans->limitFor($restaurant, $r)],
+            ]),
+            // Lo que puede pedir: los planes de restaurante a la venta.
+            'available' => app(PlanRequestService::class)->disponibles($restaurant)
+                ->map(fn($p) => $p->toPublicArray())->values(),
+            'requests' => PlanRequest::where('restaurant_id', $restaurant->id)
+                ->with('plan')
+                ->latest()
+                ->limit(10)
+                ->get()
+                ->map(fn(PlanRequest $r) => PlanRequestService::presentar($r)),
         ]);
     }
 }

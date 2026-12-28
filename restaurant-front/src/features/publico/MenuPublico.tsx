@@ -5,7 +5,7 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useTitulo } from '../../lib/useTitulo'
 import FotoProducto from '../../components/FotoProducto'
 import { dinero } from '../../lib/formato'
-import { variablesDeMarca } from '../../lib/paleta'
+import { variablesDeCarta } from '../../lib/paleta'
 import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
 import { BotonesAviso, CodigoCompartir } from './AvisosMesa'
 import { falloDeMesa, publico, textoDeFallo } from './clientePublico'
@@ -300,7 +300,7 @@ export default function MenuPublico() {
     retry: (fallos, error) => fallos < 1 && falloDeMesa(error).tipo === 'otro',
   })
 
-  useTitulo(data && `Carta de ${data.restaurant.name}`)
+  useTitulo(data && `Carta de ${data.restaurant.name}`, true)
 
   const moneda = data?.restaurant.currency ?? 'COP'
   const rondas = mesa?.orders ?? []
@@ -404,8 +404,8 @@ export default function MenuPublico() {
       // Aquí es donde la carta deja de ser del producto y pasa a ser del
       // restaurante: estas variables sustituyen la paleta para todo lo que
       // cuelgue debajo, sin tocar una sola clase.
-      style={variablesDeMarca(restaurant.brand_color)}
-      className="min-h-dvh bg-piedra-50"
+      style={variablesDeCarta(restaurant.brand_color)}
+      className="carta-del-local min-h-dvh bg-piedra-50"
     >
       <Portada restaurante={restaurant} mesa={data.table} />
 
@@ -480,6 +480,10 @@ export default function MenuPublico() {
             Esta carta todavía no tiene platos.
           </p>
         )}
+
+        {/* La única firma del producto: pequeña y en gris, para que la carta
+            siga siendo del restaurante. */}
+        <p className="pt-4 text-center text-xs text-piedra-500">Con tecnología de Talva</p>
       </main>
 
       <AnimatePresence>
@@ -1674,7 +1678,7 @@ function Cargando() {
 
 function Centrado({ titulo, texto }: { titulo: string; texto: string }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-piedra-50 p-6 text-center">
+    <div className="carta-del-local flex min-h-dvh flex-col items-center justify-center bg-piedra-50 p-6 text-center">
       <h1 className="text-xl font-bold text-piedra-900">{titulo}</h1>
       <p className="mt-2 max-w-sm text-piedra-500">{texto}</p>
     </div>

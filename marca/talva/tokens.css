@@ -1,0 +1,39 @@
+/* Talva — tokens de marca v1.0
+   Paleta, funcionales y tipografías. Fuentes: Google Fonts (licencia SIL OFL).
+   @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap'); */
+
+:root {
+  /* Marca */
+  --talva-verde: #1F3A32;          /* principal: logo, barra lateral, botón principal */
+  --talva-mineral: #3E5A63;        /* secundario: datos, enlaces, seleccionado */
+  --talva-champana: #C2A878;       /* acento decorativo, nunca texto sobre claro */
+  --talva-champana-texto: #7D6435; /* acento cuando tiene que ser texto (5,1:1) */
+  --talva-salvia: #8FA396;         /* apoyo: segunda serie de gráficos */
+
+  /* Fondos y superficies */
+  --talva-marfil: #F7F4EC;         /* fondo principal */
+  --talva-arena: #ECE6D8;          /* fondo secundario */
+  --talva-blanco: #FFFDF8;         /* tarjetas, modales, campos */
+
+  /* Texto y líneas */
+  --talva-texto: #1B2420;          /* 14,5:1 sobre marfil */
+  --talva-texto-2: #5E6B65;        /* 5,1:1 sobre marfil; no usar sobre arena */
+  --talva-borde: #DCD5C5;
+  --talva-borde-campo: #B9B09D;
+
+  /* Funcionales (color / tinte) */
+  --talva-exito: #276B49;        --talva-exito-tinte: #E4F0E8;
+  --talva-error: #A63C34;        --talva-error-tinte: #F7E4E1;
+  --talva-advertencia: #8A5E14;  --talva-advertencia-tinte: #F6ECD8;
+  --talva-info: #2F6283;         --talva-info-tinte: #E2ECF3;
+
+  /* Tipografía */
+  --talva-fuente-marca: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --talva-fuente-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --talva-fuente-editorial: 'Instrument Serif', Georgia, serif;
+
+  /* Forma */
+  --talva-radio-control: 10px;
+  --talva-radio-tarjeta: 14px;
+  --talva-alto-control: 44px;
+}

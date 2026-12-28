@@ -9,6 +9,13 @@ use App\Http\Controllers\Api\Plazoleta\AuthController as PlazoletaAuthController
 use App\Http\Controllers\Api\Plazoleta\LocalController as PlazoletaLocalController;
 use App\Http\Controllers\Api\Plazoleta\MesaController as PlazoletaMesaController;
 use App\Http\Controllers\Api\Plazoleta\PlazoletaController;
+use App\Http\Controllers\Api\Plazoleta\PlanController as PlazoletaPlanController;
+use App\Http\Controllers\Api\Plataforma\AuthController as PlataformaAuthController;
+use App\Http\Controllers\Api\Plataforma\CuentaController as PlataformaCuentaController;
+use App\Http\Controllers\Api\Plataforma\PagoController as PlataformaPagoController;
+use App\Http\Controllers\Api\Plataforma\PlanController as PlataformaPlanController;
+use App\Http\Controllers\Api\Plataforma\ResumenController as PlataformaResumenController;
+use App\Http\Controllers\Api\Plataforma\SolicitudController as PlataformaSolicitudController;
 use App\Http\Controllers\Api\TableController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
@@ -23,6 +30,8 @@ use App\Http\Controllers\Api\FinancialController;
 use App\Http\Controllers\Api\FixedCostController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SubscriptionController;
+use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\PlanRequestController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\ZoneController;
 use App\Http\Controllers\Api\WhatsappController;
@@ -46,6 +55,14 @@ Route::post('/auth/plazoleta/register', [PlazoletaAuthController::class, 'regist
     ->middleware('throttle:3,60,registro-plazoleta');
 Route::post('/auth/plazoleta/login', [PlazoletaAuthController::class, 'login'])
     ->middleware('throttle:5,1,login-plazoleta');
+
+// Los planes a la venta, para la portada y el panel.
+Route::get('/plans', [PlanController::class, 'index'])->middleware('throttle:60,1,planes');
+
+// El administrador de Talva. Sin registro: la cuenta se crea con
+// `php artisan platform:admin`. Límite aún más estricto que el del personal.
+Route::post('/auth/plataforma/login', [PlataformaAuthController::class, 'login'])
+    ->middleware('throttle:5,1,login-plataforma');
 
 // Broadcasting auth — requiere Sanctum pero va fuera del grupo para mayor compatibilidad
 Route::post('/broadcasting/auth', [BroadcastController::class, 'auth'])
@@ -94,6 +111,38 @@ Route::middleware(['auth:sanctum', 'food_court.scope'])->prefix('plazoleta')->gr
     Route::post('/mesas',          [PlazoletaMesaController::class, 'store']);
     Route::put('/mesas/{mesa}',    [PlazoletaMesaController::class, 'update']);
     Route::delete('/mesas/{mesa}', [PlazoletaMesaController::class, 'destroy']);
+
+    // El plan del lote, aparte del de cada local
+    Route::get('/plan',                          [PlazoletaPlanController::class, 'show']);
+    Route::post('/plan-requests',                [PlazoletaPlanController::class, 'store']);
+    Route::delete('/plan-requests/{planRequest}', [PlazoletaPlanController::class, 'destroy']);
+});
+
+Route::middleware(['auth:sanctum', 'platform.scope'])->prefix('plataforma')->group(function () {
+    Route::get('/me',      [PlataformaAuthController::class, 'me']);
+    Route::post('/logout', [PlataformaAuthController::class, 'logout']);
+
+    Route::get('/resumen', PlataformaResumenController::class);
+
+    Route::get('/restaurantes',                      [PlataformaCuentaController::class, 'restaurantes']);
+    Route::get('/restaurantes/{restaurant}',         [PlataformaCuentaController::class, 'restaurante']);
+    Route::post('/restaurantes/{restaurant}/plan',   [PlataformaCuentaController::class, 'planRestaurante']);
+    Route::put('/restaurantes/{restaurant}/estado',  [PlataformaCuentaController::class, 'estadoRestaurante']);
+
+    Route::get('/plazoletas',                        [PlataformaCuentaController::class, 'plazoletas']);
+    Route::get('/plazoletas/{foodCourt}',            [PlataformaCuentaController::class, 'plazoleta']);
+    Route::post('/plazoletas/{foodCourt}/plan',      [PlataformaCuentaController::class, 'planPlazoleta']);
+    Route::put('/plazoletas/{foodCourt}/estado',     [PlataformaCuentaController::class, 'estadoPlazoleta']);
+
+    Route::get('/solicitudes',                             [PlataformaSolicitudController::class, 'index']);
+    Route::post('/solicitudes/{planRequest}/aprobar',      [PlataformaSolicitudController::class, 'aprobar']);
+    Route::post('/solicitudes/{planRequest}/rechazar',     [PlataformaSolicitudController::class, 'rechazar']);
+
+    Route::get('/planes',          [PlataformaPlanController::class, 'index']);
+    Route::post('/planes',         [PlataformaPlanController::class, 'store']);
+    Route::put('/planes/{plan}',   [PlataformaPlanController::class, 'update']);
+
+    Route::get('/pagos', [PlataformaPagoController::class, 'index']);
 });
 
 Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
@@ -164,8 +213,11 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
 
     // Solo admin
     Route::middleware('role:admin')->group(function () {
-        // Estado del plan y pagos. El cobro es manual: no hay alta por API.
+        // Estado del plan y pagos. El cobro es manual: se pide un plan y el
+        // administrador de la plataforma lo activa al recibir el pago.
         Route::get('/subscription', [SubscriptionController::class, 'show']);
+        Route::post('/plan-requests', [PlanRequestController::class, 'store']);
+        Route::delete('/plan-requests/{planRequest}', [PlanRequestController::class, 'destroy']);
 
         Route::apiResource('users', UserController::class);
         Route::apiResource('zones', ZoneController::class);

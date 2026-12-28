@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { gestionAjustes } from '../../api/gestion'
+import { gestionAjustes, gestionPlan } from '../../api/gestion'
 import { Pestanas } from '../../components/ui'
 import { useSesion } from '../auth/SesionContext'
 import PanelLocal from './PanelLocal'
 import PanelMesas from './PanelMesas'
 import PanelUsuarios from './PanelUsuarios'
+import PanelPlan from '../../components/plan/PanelPlan'
 
 /**
  * Ajustes del restaurante.
@@ -16,7 +18,7 @@ import PanelUsuarios from './PanelUsuarios'
  *
  * Un local de plazoleta no tiene mesas propias: ni pestaña ni ese empujón.
  */
-type Seccion = 'local' | 'mesas' | 'usuarios'
+type Seccion = 'local' | 'mesas' | 'usuarios' | 'plan'
 
 export default function Ajustes() {
   const { sesion } = useSesion()
@@ -30,7 +32,12 @@ export default function Ajustes() {
   })
   const sinMesas = !plazoleta && !mesas.isLoading && (mesas.data?.length ?? 0) === 0
 
-  const [seccion, setSeccion] = useState<Seccion | null>(null)
+  // `?seccion=plan` abre directo el plan: a eso enlaza el aviso de límite.
+  const [params] = useSearchParams()
+  const pedida = params.get('seccion')
+  const [seccion, setSeccion] = useState<Seccion | null>(
+    pedida === 'plan' || pedida === 'usuarios' || pedida === 'local' ? pedida : null,
+  )
   const actual: Seccion = seccion ?? (sinMesas ? 'mesas' : 'local')
 
   return (
@@ -67,12 +74,16 @@ export default function Ajustes() {
             ? []
             : [{ valor: 'mesas' as const, texto: 'Mesas y zonas', contador: mesas.data?.length }]),
           { valor: 'usuarios', texto: 'Personal' },
+          { valor: 'plan', texto: 'Plan' },
         ]}
       />
 
       {actual === 'local' && <PanelLocal />}
       {actual === 'mesas' && <PanelMesas />}
       {actual === 'usuarios' && <PanelUsuarios />}
+      {actual === 'plan' && (
+        <PanelPlan api={gestionPlan} claveQuery={['plan']} moneda={sesion?.restaurante.currency} />
+      )}
     </div>
   )
 }

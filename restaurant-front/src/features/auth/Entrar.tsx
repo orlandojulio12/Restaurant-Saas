@@ -18,7 +18,11 @@ export default function Entrar() {
   const [clave, setClave] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(
-    params.get('expirada') ? 'Tu sesión expiró. Vuelve a entrar.' : null,
+    params.get('suspendido')
+      ? 'Este restaurante está suspendido. Escríbenos para reactivarlo.'
+      : params.get('expirada')
+        ? 'Tu sesión expiró. Vuelve a entrar.'
+        : null,
   )
 
   // El correo puede administrar varios restaurantes: el backend responde 409

@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * La plazoleta: locales independientes, cada uno con su caja, que comparten mesas.
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class FoodCourt extends Model
 {
     protected $fillable = [
+        'plan_id',
         'name',
         'slug',
         'join_code',
@@ -68,6 +71,17 @@ class FoodCourt extends Model
         } while (static::where('join_code', $codigo)->exists());
 
         return $codigo;
+    }
+
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    /** "Ahora" en la zona del lote, igual que `Restaurant::localNow()`. */
+    public function localNow(): Carbon
+    {
+        return Carbon::now($this->timezone ?: 'UTC');
     }
 
     public function restaurants(): HasMany

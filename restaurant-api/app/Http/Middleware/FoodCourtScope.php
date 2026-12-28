@@ -21,6 +21,13 @@ class FoodCourtScope
             return response()->json(['message' => 'Esta sesión no es de una plazoleta.'], 403);
         }
 
+        if ($admin->foodCourt && !$admin->foodCourt->is_active) {
+            return response()->json([
+                'message' => 'Esta plazoleta está suspendida. Escríbenos para reactivarla.',
+                'code'    => 'food_court_suspended',
+            ], 403);
+        }
+
         $request->merge(['food_court_id' => $admin->food_court_id]);
 
         return $next($request);

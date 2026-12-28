@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\Plazoleta;
 use App\Http\Controllers\Controller;
 use App\Models\FoodCourt;
 use App\Models\FoodCourtAdmin;
+use App\Models\Plan;
+use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -39,6 +41,7 @@ class AuthController extends Controller
 
         $admin = DB::transaction(function () use ($data) {
             $plazoleta = FoodCourt::create([
+                'plan_id'   => Plan::where('name', SubscriptionService::PLAN_POR_DEFECTO_PLAZOLETA)->value('id'),
                 'name'      => $data['food_court_name'],
                 'slug'      => $data['slug'] ?? $this->slugDisponible($data['food_court_name']),
                 'join_code' => FoodCourt::nuevoCodigo(),
@@ -79,6 +82,13 @@ class AuthController extends Controller
         if (!$admin->is_active) {
             return response()->json([
                 'message' => 'Tu cuenta está desactivada. Contacta al administrador.',
+            ], 403);
+        }
+
+        if (!$admin->foodCourt->is_active) {
+            return response()->json([
+                'message' => 'Esta plazoleta está suspendida. Escríbenos para reactivarla.',
+                'code'    => 'food_court_suspended',
             ], 403);
         }
 
