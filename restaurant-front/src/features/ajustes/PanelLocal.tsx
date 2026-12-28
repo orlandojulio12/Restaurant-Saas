@@ -147,6 +147,14 @@ export default function PanelLocal() {
             onCambio={(v) => setAjustes({ ...ajustes, tax_percent: Number(v) })}
           />
 
+          <CampoTexto
+            etiqueta="Propina sugerida (%)"
+            tipo="number"
+            ayuda="La caja la ofrece al cobrar y el cliente decide. 0 para no sugerirla"
+            valor={String(ajustes.tip_percent ?? 10)}
+            onCambio={(v) => setAjustes({ ...ajustes, tip_percent: Number(v) })}
+          />
+
           {!dePlazoleta && (
             <>
               <Interruptor

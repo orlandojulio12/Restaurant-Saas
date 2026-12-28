@@ -56,6 +56,9 @@ class PaymentController extends Controller
             // documentación puede leer los valores admitidos.
             'method'    => ['required', 'in:cash,card,nequi,daviplata,bancolombia,transfer,other'],
             'amount'    => ['required', 'numeric', 'min:0'],
+            // Propina voluntaria, en dinero. Va aparte del pedido y no cuenta
+            // como venta; el cliente puede no dejar nada.
+            'tip'       => ['nullable', 'numeric', 'min:0'],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes'     => ['nullable', 'string', 'max:255'],
         ]);
@@ -76,27 +79,33 @@ class PaymentController extends Controller
             return response()->json(['message' => 'No se puede cobrar un pedido cancelado.'], 422);
         }
 
-        $total   = (float) $order->total;
+        $total    = (float) $order->total;
+        $propina  = round((float) ($data['tip'] ?? 0), 2);
         $recibido = (float) $data['amount'];
 
         // Con una tolerancia de un peso para absorber el redondeo del cliente.
-        if ($recibido + 0.01 < $total) {
+        if ($recibido + 0.01 < $total + $propina) {
             return response()->json([
-                'message'  => 'El monto recibido no cubre el total del pedido.',
+                'message'  => $propina > 0
+                    ? 'El monto recibido no cubre el total del pedido más la propina.'
+                    : 'El monto recibido no cubre el total del pedido.',
                 'total'    => round($total, 2),
+                'tip'      => $propina,
                 'received' => round($recibido, 2),
             ], 422);
         }
 
-        $payment = DB::transaction(function () use ($data, $order, $restaurantId, $request, $total, $recibido) {
+        $payment = DB::transaction(function () use ($data, $order, $restaurantId, $request, $total, $recibido, $propina) {
             return Payment::create([
                 'restaurant_id' => $restaurantId,
                 'order_id'      => $order->id,
                 'cashier_id'    => $request->user()?->id,
                 'method'        => $data['method'],
                 'amount'        => $recibido,
-                // El vuelto solo tiene sentido en efectivo.
-                'change_amount' => $data['method'] === 'cash' ? round($recibido - $total, 2) : 0,
+                // El vuelto solo tiene sentido en efectivo. Se cumple siempre
+                // que amount - change_amount - tip_amount = total del pedido.
+                'change_amount' => $data['method'] === 'cash' ? round($recibido - $total - $propina, 2) : 0,
+                'tip_amount'    => $propina,
                 'reference'     => $data['reference'] ?? null,
                 'status'        => 'completed',
                 'notes'         => $data['notes'] ?? null,
@@ -137,6 +146,9 @@ class PaymentController extends Controller
         $data = $request->validate([
             'method'    => ['required', 'in:cash,card,nequi,daviplata,bancolombia,transfer,other'],
             'amount'    => ['required', 'numeric', 'min:0'],
+            // Propina voluntaria, en dinero. Va aparte del pedido y no cuenta
+            // como venta; el cliente puede no dejar nada.
+            'tip'       => ['nullable', 'numeric', 'min:0'],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes'     => ['nullable', 'string', 'max:255'],
             // Cobro parcial: qué pedidos de la mesa se pagan ahora. Sin esto
@@ -204,34 +216,43 @@ class PaymentController extends Controller
         }
 
         $total    = round($cobrables->sum(fn(Order $o) => (float) $o->total), 2);
+        $propina  = round((float) ($data['tip'] ?? 0), 2);
         $recibido = (float) $data['amount'];
 
         // Misma tolerancia de un peso que en el cobro suelto, para absorber el
         // redondeo del cliente.
-        if ($recibido + 0.01 < $total) {
+        if ($recibido + 0.01 < $total + $propina) {
             return response()->json([
-                'message'  => 'El monto recibido no cubre el total de la mesa.',
+                'message'  => $propina > 0
+                    ? 'El monto recibido no cubre el total de la mesa más la propina.'
+                    : 'El monto recibido no cubre el total de la mesa.',
                 'total'    => $total,
+                'tip'      => $propina,
                 'received' => round($recibido, 2),
                 'orders'   => $cobrables->pluck('id')->values(),
             ], 422);
         }
 
-        $sobrante = round($recibido - $total, 2);
+        $sobrante = round($recibido - $total - $propina, 2);
         $ultimo   = $cobrables->count() - 1;
 
-        $pagos = DB::transaction(function () use ($cobrables, $data, $restaurantId, $request, $sobrante, $ultimo) {
-            return $cobrables->map(function (Order $order, int $i) use ($data, $restaurantId, $request, $sobrante, $ultimo) {
+        $pagos = DB::transaction(function () use ($cobrables, $data, $restaurantId, $request, $sobrante, $ultimo, $propina) {
+            return $cobrables->map(function (Order $order, int $i) use ($data, $restaurantId, $request, $sobrante, $ultimo, $propina) {
+                // Vuelto y propina van en el último pago, igual que el vuelto
+                // antes: así cada pago sigue cumpliendo
+                // amount - change_amount - tip_amount = total del pedido.
                 $excedente = $i === $ultimo ? $sobrante : 0;
+                $suPropina = $i === $ultimo ? $propina : 0;
 
                 return Payment::create([
                     'restaurant_id' => $restaurantId,
                     'order_id'      => $order->id,
                     'cashier_id'    => $request->user()?->id,
                     'method'        => $data['method'],
-                    'amount'        => round((float) $order->total + $excedente, 2),
+                    'amount'        => round((float) $order->total + $excedente + $suPropina, 2),
                     // El vuelto solo tiene sentido en efectivo.
                     'change_amount' => $data['method'] === 'cash' ? $excedente : 0,
+                    'tip_amount'    => $suPropina,
                     'reference'     => $data['reference'] ?? null,
                     'status'        => 'completed',
                     'notes'         => $data['notes'] ?? null,
@@ -251,6 +272,7 @@ class PaymentController extends Controller
         return response()->json([
             'payments' => $pagos,
             'total'    => $total,
+            'tip'      => $propina,
             'change'   => $data['method'] === 'cash' ? $sobrante : 0,
             'orders'   => $cobrables->pluck('id')->values(),
             'table'    => ['id' => $table->id, 'number' => $table->number, 'status' => $table->fresh()->status],

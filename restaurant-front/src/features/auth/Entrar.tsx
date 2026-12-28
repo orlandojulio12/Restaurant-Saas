@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, interpretarError } from '../../api/client'
 import { useTitulo } from '../../lib/useTitulo'
 import Marco from './Marco'
@@ -14,7 +14,9 @@ export default function Entrar() {
   const navegar = useNavigate()
   const [params] = useSearchParams()
 
-  const [correo, setCorreo] = useState('')
+  // Desde «Contraseña cambiada» llega con el correo puesto.
+  const correoRecibido = (useLocation().state as { correo?: string } | null)?.correo ?? ''
+  const [correo, setCorreo] = useState(correoRecibido)
   const [clave, setClave] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(
@@ -103,7 +105,7 @@ export default function Entrar() {
           valor={correo}
           onCambio={setCorreo}
           autoComplete="username"
-          autoFocus
+          autoFocus={!correoRecibido}
         />
         <Campo
           etiqueta="Contraseña"
@@ -111,7 +113,16 @@ export default function Entrar() {
           valor={clave}
           onCambio={setClave}
           autoComplete="current-password"
+          autoFocus={!!correoRecibido}
         />
+
+        {/* El padding vertical lleva el área táctil a 44 px sin agrandar el texto. */}
+        <Link
+          to="/recuperar"
+          className="-my-2 self-end py-3 text-sm font-medium text-marca-700 underline underline-offset-4"
+        >
+          ¿Olvidaste la contraseña?
+        </Link>
 
         {error && (
           <p

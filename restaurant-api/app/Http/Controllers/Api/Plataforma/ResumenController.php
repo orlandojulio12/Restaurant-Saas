@@ -17,6 +17,8 @@ class ResumenController extends Controller
     {
         $vigentes = Subscription::with(['plan', 'restaurant:id,name,slug', 'foodCourt:id,name,slug'])
             ->whereIn('status', ['active', 'trialing'])
+            // La prueba gratis no es ingreso: nadie la pagó.
+            ->where('is_trial', false)
             ->where('current_period_end', '>=', now())
             ->orderBy('current_period_end')
             ->get();
@@ -32,6 +34,11 @@ class ResumenController extends Controller
             'restaurants' => [
                 'total'     => Restaurant::count(),
                 'suspended' => Restaurant::where('is_active', false)->count(),
+                // Probando Pro gratis: a quién conviene escribirle antes de que venza.
+                'trial'     => Subscription::where('is_trial', true)
+                    ->where('status', 'trialing')
+                    ->where('current_period_end', '>=', now())
+                    ->count(),
                 'paid'      => $porCuenta->whereNotNull('restaurant_id')->count(),
                 'new_30d'   => Restaurant::where('created_at', '>=', now()->subDays(30))->count(),
             ],

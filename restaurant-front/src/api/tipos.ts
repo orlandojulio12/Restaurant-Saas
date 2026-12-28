@@ -347,6 +347,8 @@ export type SolicitudPlan = {
 export type PagoDePlan = {
   plan: string | null
   status: string
+  /** La prueba gratis de 14 días: importe cero, no es un pago. */
+  is_trial: boolean
   cycle: CicloCobro
   from: string
   to: string
@@ -361,6 +363,8 @@ export type EstadoDePlan = {
   plan: PlanPublico | null
   subscription: {
     status: string
+    /** Probando Pro gratis: `is_paid` es false aunque haya suscripción. */
+    is_trial: boolean
     billing_cycle: CicloCobro
     started_at: string
     expires_at: string
@@ -384,7 +388,7 @@ export type PaginaPlataforma<T> = {
 }
 
 export type ResumenPlataforma = {
-  restaurants: { total: number; suspended: number; paid: number; new_30d: number }
+  restaurants: { total: number; suspended: number; trial: number; paid: number; new_30d: number }
   food_courts: { total: number; suspended: number; paid: number }
   pending_requests: number
   /** Lo registrado como pagado desde el día 1 del mes. */
@@ -411,6 +415,8 @@ type CuentaBase = {
 
 export type RestauranteDePlataforma = CuentaBase & {
   food_court: string | null
+  /** Está en la prueba gratis: `expires_at` es cuándo se le acaba. */
+  is_trial: boolean
   staff: number
   orders_30d: number
 }
@@ -421,6 +427,7 @@ export type PagoDeCuenta = {
   id: number
   plan_name: string | null
   status: string
+  is_trial: boolean
   cycle: CicloCobro
   from: string
   to: string

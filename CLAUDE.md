@@ -134,6 +134,12 @@ su uso y quién los administra —**nunca sus ventas ni pedidos**—; cambia pla
 suspende cuentas (`is_active`; 403 `restaurant_suspended` / `food_court_suspended`),
 edita precios y límites, y lleva el libro de pagos.
 
+**Todo restaurante nuevo arranca probando Pro 14 días** (`SubscriptionService::iniciarPrueba`):
+una suscripción `trialing` con `is_trial` e importe cero, que no cuenta como pago
+ni como ingreso. Al vencer cae al gratuito como cualquier periodo. Mientras dura,
+`PlanRequestService` compara contra el plan gratuito, así que se puede pedir el
+Básico aunque cueste menos que lo que se está probando.
+
 **No hay pasarela.** El cliente pide un plan desde su panel (`plan_requests`), paga
 por fuera y la plataforma aprueba: aprobar es lo que activa el plan y registra el
 importe en `subscriptions.amount`. Una solicitud pendiente a la vez, y solo hacia
@@ -149,7 +155,7 @@ En local, el sembrado crea `superadmin@test.com` / `password`; fuera de local, n
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **431 tests** en el
+Backend y panel completos y verificados de punta a punta. **458 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Despliegue
@@ -174,9 +180,10 @@ Environment del servicio Compose.
 
 - **El worker y el cron ya van en el compose** (`restart: unless-stopped`). Fuera
   de Docker haría falta Supervisor o systemd para `queue:work` y `schedule:work`.
-- **Recuperación de contraseña.** Hoy solo un admin puede cambiar la de un
-  empleado. Falta el flujo por correo, y con él configurar el envío real:
-  `MAIL_MAILER` apunta al log.
+- **Correo saliente.** Recuperar la contraseña manda un correo; sin
+  `MAIL_MAILER=smtp` se escribe en el log y no sale nada. Con Gmail basta una
+  contraseña de aplicación en `MAIL_USERNAME` / `MAIL_PASSWORD`
+  (`.env.deploy.example`); da unos 500 correos al día.
 - **Credenciales de WhatsApp.** El bot está construido y probado con `Http::fake`,
   pero nunca habló con Meta. El uso previsto —responder dentro de la ventana de 24 h
   que abre el cliente— no tiene coste; solo se pagan plantillas fuera de esa

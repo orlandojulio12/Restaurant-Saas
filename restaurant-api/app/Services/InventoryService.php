@@ -6,6 +6,7 @@ use App\Events\LowStockAlert;
 use App\Models\Ingredient;
 use App\Models\InventoryMovement;
 use App\Models\Order;
+use App\Models\Product;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -100,6 +101,55 @@ class InventoryService
         }
 
         return $resultado['movimiento'];
+    }
+
+    /**
+     * Merma de un plato entero: se cayó, se quemó o lo devolvieron.
+     *
+     * En cocina la pérdida se piensa en platos, no en gramos. Contar a mano
+     * cuánto arroz, pollo y salsa lleva una bandeja para registrar cada
+     * ingrediente por separado es justo lo que hace que la merma no se anote.
+     * Aquí se descuenta la receta completa, multiplicada por los platos.
+     *
+     * @return InventoryMovement[] uno por ingrediente de la receta
+     */
+    public function wasteProduct(Product $product, int $platos, string $motivo, ?int $userId = null): array
+    {
+        $product->loadMissing('productIngredients.ingredient');
+
+        $bajoMinimo  = [];
+        $movimientos = DB::transaction(function () use ($product, $platos, $motivo, $userId, &$bajoMinimo) {
+            $hechos = [];
+
+            foreach ($product->productIngredients as $pi) {
+                if (!$pi->ingredient) {
+                    continue;
+                }
+
+                $r = $this->aplicar(
+                    ingredientId: $pi->ingredient->id,
+                    type:         'waste',
+                    quantity:     (float) $pi->quantity * $platos,
+                    // El motivo va primero: es por lo que se agrupa el resumen.
+                    reason:       "{$motivo} · {$product->name} ×{$platos}",
+                    userId:       $userId,
+                );
+
+                $hechos[] = $r['movimiento'];
+
+                if ($r['bajo_minimo']) {
+                    $bajoMinimo[$r['ingrediente']->id] = $r['ingrediente'];
+                }
+            }
+
+            return $hechos;
+        });
+
+        foreach ($bajoMinimo as $ingrediente) {
+            event(new LowStockAlert($ingrediente));
+        }
+
+        return $movimientos;
     }
 
     /**

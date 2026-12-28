@@ -14,6 +14,8 @@ const Portada = lazy(() => import('./features/portada/Portada'))
 const MenuPublico = lazy(() => import('./features/publico/MenuPublico'))
 const Entrar = lazy(() => import('./features/auth/Entrar'))
 const Registro = lazy(() => import('./features/auth/Registro'))
+const Recuperar = lazy(() => import('./features/auth/Recuperar'))
+const Restablecer = lazy(() => import('./features/auth/Restablecer'))
 const Cocina = lazy(() => import('./features/cocina/Cocina'))
 const Inventario = lazy(() => import('./features/inventario/Inventario'))
 const Menu = lazy(() => import('./features/menu/Menu'))
@@ -57,6 +59,9 @@ export default function App() {
 
           <Route path="/entrar" element={<SoloInvitados><Entrar /></SoloInvitados>} />
           <Route path="/registro" element={<SoloInvitados><Registro /></SoloInvitados>} />
+          <Route path="/recuperar" element={<SoloInvitados><Recuperar /></SoloInvitados>} />
+          {/* Sin SoloInvitados: el enlace del correo puede abrirse con otra sesión abierta. */}
+          <Route path="/restablecer" element={<Restablecer />} />
 
           <Route element={<Protegida><Layout /></Protegida>}>
             <Route path="/inicio" element={<Inicio />} />

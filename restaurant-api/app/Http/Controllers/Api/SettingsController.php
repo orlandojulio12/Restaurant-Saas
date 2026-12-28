@@ -28,6 +28,9 @@ class SettingsController extends Controller
         'qr_confirm'    => 'bool',
         // Si la mesa pide un código de 4 cifras a quien llega después.
         'qr_table_code' => 'bool',
+        // Propina que la caja sugiere al cobrar, en porcentaje. 0 = no se
+        // sugiere. Es voluntaria: el cliente siempre puede quitarla.
+        'tip_percent'   => 'float',
     ];
 
     private const DEFAULTS = [
@@ -39,6 +42,8 @@ class SettingsController extends Controller
         // cocina debe ser una decisión consciente del restaurante.
         'qr_confirm'    => true,
         'qr_table_code' => true,
+        // El 10 % es la costumbre en Colombia.
+        'tip_percent'   => 10,
     ];
 
     public function __construct(private readonly ImageService $images) {}
@@ -89,6 +94,7 @@ class SettingsController extends Controller
             'settings.notify_sound'    => ['nullable', 'boolean'],
             'settings.qr_confirm'      => ['nullable', 'boolean'],
             'settings.qr_table_code'   => ['nullable', 'boolean'],
+            'settings.tip_percent'     => ['nullable', 'numeric', 'min:0', 'max:30'],
         ]);
 
         DB::transaction(function () use ($data, $request, $restaurant) {

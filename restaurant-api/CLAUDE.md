@@ -21,11 +21,11 @@ restaurant-api/
     │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, PlatformScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
-    │   ├── Models/           26 modelos
+    │   ├── Models/           27 modelos
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
-    ├── database/migrations/  37 migraciones
+    ├── database/migrations/  39 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        40 archivos en Feature · 431 tests en total
+    ├── tests/Feature/        44 archivos en Feature · 458 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -109,8 +109,8 @@ mesa no es de este local.»). La fase 3 lo relajará a `puedeAtenderMesa()`.
 
 **Alta de un restaurante.** `POST /api/auth/register` es la puerta de entrada al
 servicio: crea el restaurante, su primer usuario admin y los ajustes iniciales en
-una transacción, y devuelve un token para entrar sin iniciar sesión aparte. Plan
-`free` por defecto; el slug se deriva del nombre y admite sufijo si está ocupado.
+una transacción, y devuelve un token para entrar sin iniciar sesión aparte. Arranca
+probando Pro 14 días (ver *Suscripciones*); el slug se deriva del nombre y admite sufijo si está ocupado.
 Ruta pública, 10 altas por hora (los locales de un lote se registran el mismo día
 desde el mismo wifi). Con `food_court_code` (opcional) el local nace dentro de esa
 plazoleta y hereda su `currency` y `timezone`, ignorando las del body; la sesión
@@ -126,6 +126,17 @@ en `food_court_code`; antes de buscarlo se recorta y se pasa a mayúsculas.
 - Rechaza usuarios con `is_active = false` (403) y actualiza `last_login_at`.
 - `GET /api/auth/me`, `POST /api/auth/logout` (borra el token actual, 204).
 - Roles: enum en `users.role` → `admin | waiter | kitchen | cashier`.
+
+**Recuperar la contraseña** (`PasswordResetController`). `POST /auth/forgot-password`
+(5 por hora, prefijo `recuperar`) manda **un correo con un enlace por cada
+restaurante** en el que ese correo tiene un usuario activo, porque el email es
+único por restaurante. Responde lo mismo exista o no la cuenta, y un fallo del
+envío va al log sin cambiar la respuesta. El token se guarda como sha256 en
+`user_password_resets` —no en `password_reset_tokens` de Laravel, que va por
+email—, dura 60 minutos, sirve una vez y pedir otro anula el anterior.
+`POST /auth/reset-password` cambia la contraseña y **borra todos los tokens de
+Sanctum** del usuario. El enlace sale de `config('app.frontend_url')`, el primer
+origen de `FRONTEND_URL`.
 
 **Un correo puede administrar varios restaurantes**, porque el email es único por
 restaurante y no globalmente. Cuando eso ocurre, el login devuelve **409** con la
@@ -263,6 +274,12 @@ De ahí salen tres reglas que es fácil romper:
   se escribió —"ana" y "Ana" son la misma persona—, y los pedidos **sin nombre van
   a un solo grupo**, al final. Repartirlos en uno por pedido sería inventarse
   deudores que no se sabe si existen.
+- **La propina es voluntaria y va aparte.** Los dos endpoints de cobro aceptan
+  `tip`, que se suma a lo que hay que cubrir y se guarda en `payments.tip_amount`
+  (en la mesa, en el último pago, como el vuelto). El invariante pasa a ser
+  `amount - change_amount - tip_amount` = total del pedido, y los reportes no la
+  ven porque cuentan pedidos. El ajuste `tip_percent` (10 por defecto, 0 la
+  apaga, máximo 30) es solo lo que la caja sugiere.
 - **`POST /payments/table/{table}`** cobra todos los pedidos de la mesa a la vez.
   Sigue habiendo un `Payment` por pedido —`payments.order_id` no es nulable— pero
   se crean en una transacción, el vuelto se calcula sobre el total de la mesa y
@@ -486,6 +503,16 @@ Config en `services.whatsapp`: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` y
 `WHATSAPP_VERIFY_TOKEN`. Sin token ni phone_id el servicio no envía nada y lo
 avisa por log. Cubierto por `tests/Feature/WhatsappBotTest.php` con `Http::fake`.
 
+## Merma
+
+`POST /products/{product}/waste` (`quantity` platos, `reason`) descuenta la receta
+entera del plato como movimientos `waste`, uno por ingrediente, con el motivo
+delante: «Se cayó · Bandeja Paisa ×2». Un plato sin receta da 422 en vez de
+registrar una merma vacía. `GET /inventory/waste` suma el costo del mes local
+(`quantity × unit_cost`) y lo agrupa por lo que va antes del primer « · », así
+que cuadran la merma de un plato y la de un ingrediente suelto. Las dos rutas van
+bajo `plan.feature:inventory`.
+
 ## Planes y límites
 
 `plans` define `max_tables`, `max_products`, `max_daily_orders` (0 = ilimitado) y los flags
@@ -527,8 +554,13 @@ Reglas del modelo:
 - El periodo termina al **final del día local**, no a la hora exacta de la compra.
 - `subscriptions:expire` corre a diario (03:30) y devuelve al plan `free` a quien
   se le venció. No degrada si ya hay otro periodo encadenado por delante.
-- Sin suscripción vigente = plan gratuito. El registro de un restaurante nuevo no
-  crea fila: el plan `free` no necesita respaldo comercial.
+- Sin suscripción vigente = plan gratuito.
+- **El registro abre una prueba gratis de Pro por 14 días**
+  (`SubscriptionService::iniciarPrueba`): suscripción `trialing`, `is_trial`,
+  importe cero. No sale en el libro de pagos ni en el ingreso recurrente de la
+  plataforma, `is_paid` es falso y `PlanRequestService` la compara contra el plan
+  gratuito. Pagar Pro durante la prueba encadena tras ella. Sin plan `pro` activo
+  el registro se queda en el gratuito sin fallar.
 
 `GET /api/subscription` (solo admin) devuelve plan, estado, días restantes,
 historial, uso de cada cupo, planes disponibles y solicitudes.
@@ -575,7 +607,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **431 tests, 1778 aserciones**
+Los 25 controladores están implementados. Cobertura: **458 tests, 1881 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
@@ -588,6 +620,9 @@ Los 25 controladores están implementados. Cobertura: **431 tests, 1778 asercion
 | Menú: categorías, productos (con imagen), grupos de adicionales, zonas | ✅ |
 | Clientes, usuarios, configuración | ✅ |
 | Inventario: ingredientes, recetas, movimientos, alertas | ✅ |
+| Merma en un toque (`POST /products/{id}/waste`, `GET /inventory/waste`) | ✅ |
+| Recuperar la contraseña por correo | ✅ falta configurar el SMTP real |
+| Propina voluntaria al cobrar | ✅ |
 | Pagos y cierre de pedido (`OrderService`) | ✅ |
 | Reportes y módulo financiero | ✅ |
 | Resumen diario (job + comando + schedule) | ✅ |
@@ -621,9 +656,6 @@ Decidido con el cliente; el orden refleja lo que bloquea de verdad.
 
 **Aplazado a una 2.0:**
 
-- **Recuperación de contraseña.** Hoy solo un admin puede cambiar la de un
-  empleado. Falta el flujo por correo — y con él configurar el envío real:
-  `MAIL_MAILER` apunta al log. Se hará cuando el producto tenga nombre y buzón.
 - **Turnos de caja.** `shifts` tiene tabla y modelo desde el principio, sin
   controlador ni rutas. Solo importa si se quiere cuadre de caja por turno.
 - **Pasarela de pago.** El cobro es manual a propósito (ver Suscripciones).

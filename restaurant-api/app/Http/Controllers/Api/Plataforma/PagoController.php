@@ -12,7 +12,9 @@ class PagoController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        // El libro es de pagos recibidos: la prueba gratis no entra.
         $pagina = Subscription::with(['plan:id,name,display_name', 'restaurant:id,name', 'foodCourt:id,name'])
+            ->where('is_trial', false)
             ->latest()
             ->paginate(25);
 

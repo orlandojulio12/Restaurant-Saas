@@ -10,6 +10,7 @@ use App\Models\RestaurantSetting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use App\Services\PlanService;
+use App\Services\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -94,6 +95,10 @@ class AuthController extends Controller
                     'value'         => $valor,
                 ]);
             }
+
+            // Arranca con la prueba gratis del plan Pro. Va dentro de la
+            // transacción: un restaurante a medio crear no debe quedar suelto.
+            app(SubscriptionService::class)->iniciarPrueba($restaurant);
 
             return User::create([
                 'restaurant_id' => $restaurant->id,

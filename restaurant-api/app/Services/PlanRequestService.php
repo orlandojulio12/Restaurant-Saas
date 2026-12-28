@@ -55,6 +55,15 @@ class PlanRequestService
         // Se pide uno mayor, o se renueva el de pago que ya se tiene. Bajar de
         // plan no necesita aprobación: basta con no renovar.
         $actual  = $this->planActual($titular);
+
+        // Durante la prueba gratis se compara con el plan al que caería: quien
+        // prueba Pro puede pedir el Básico, aunque cueste menos que lo que usa.
+        $vigente = $this->subscriptions->vigente($titular);
+
+        if ($vigente?->is_trial) {
+            $actual = $this->subscriptions->planPorDefecto($titular);
+        }
+
         $precio  = (float) ($actual?->price_monthly ?? 0);
         $esMayor = (float) $plan->price_monthly > $precio;
         $renueva = $actual && $plan->id === $actual->id && $precio > 0;

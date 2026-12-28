@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, interpretarError } from '../../api/client'
+import { gestionAjustes } from '../../api/gestion'
 import { pedidosApi } from '../../api/pedidos'
 import type { MetodoPago, Pedido } from '../../api/tipos'
 import { dinero, METODOS_PAGO, TIPOS } from '../../lib/formato'
@@ -33,6 +34,10 @@ export default function Cobrar() {
   const [metodo, setMetodo] = useState<MetodoPago>('cash')
   const [recibido, setRecibido] = useState('')
   const [referencia, setReferencia] = useState('')
+  // La propina es del cliente, no de la caja: arranca en cero y se añade solo
+  // si la acepta. Darla por incluida sería cobrársela sin preguntar.
+  const [propinaElegida, setPropinaElegida] = useState<'no' | 'sugerida' | 'otra'>('no')
+  const [propinaOtra, setPropinaOtra] = useState('')
   // Qué se está cobrando: 'pedido', 'mesa' o 'comensal:<nombre>'.
   const [alcance, setAlcance] = useState<string>('pedido')
   // Guarda también qué se cobró y cómo. Al cerrar, los pedidos de la mesa
@@ -41,6 +46,7 @@ export default function Cobrar() {
   // la mesa entera.
   const [cobrado, setCobrado] = useState<{
     vuelto: number
+    propina: number
     pedido: Pedido
     titulo: string
     detalle: string
@@ -53,6 +59,14 @@ export default function Cobrar() {
   })
 
   const mesaId = pedido?.table?.id ?? null
+
+  // El porcentaje lo fija el administrador en Ajustes; 0 apaga la sugerencia.
+  const { data: ajustes } = useQuery({
+    queryKey: ['ajustes'],
+    queryFn: gestionAjustes.leer,
+    staleTime: 5 * 60_000,
+  })
+  const porcentajePropina = Number(ajustes?.settings.tip_percent ?? 0)
 
   // Desde que cada comensal pide por su cuenta con el QR, una mesa puede tener
   // varios pedidos abiertos. Cobrarlos de uno en uno obliga al cajero a sumar
@@ -143,8 +157,21 @@ export default function Cobrar() {
   // mirado. El backend lo rechaza, y avisarlo aquí evita el viaje.
   const sinConfirmar = seleccionados.filter((p) => p.status === 'proposed')
 
-  const total = elegida ? elegida.total : Number(pedido?.total ?? 0)
+  const totalCuenta = elegida ? elegida.total : Number(pedido?.total ?? 0)
   const esEfectivo = metodo === 'cash'
+
+  // En pesos se redondea a la centena: nadie entrega $2.347 de propina.
+  const propinaSugerida = redondearPropina((totalCuenta * porcentajePropina) / 100, moneda)
+  const propina =
+    propinaElegida === 'sugerida'
+      ? propinaSugerida
+      : propinaElegida === 'otra'
+        ? Math.max(0, Number(propinaOtra || 0))
+        : 0
+
+  // Lo que hay que cubrir: la cuenta más la propina. La propina viaja aparte
+  // y no cuenta como venta.
+  const total = totalCuenta + propina
 
   // En efectivo se teclea lo que entrega el cliente; en los demás métodos el
   // importe es exactamente el total y no hay nada que decidir.
@@ -164,6 +191,7 @@ export default function Cobrar() {
         const { data } = await api.post(`/payments/table/${mesaId}`, {
           method: metodo,
           amount: importe,
+          tip: propina,
           reference: referencia || null,
           ...(porComensal ? { order_ids: elegida?.ids } : {}),
         })
@@ -174,6 +202,7 @@ export default function Cobrar() {
         order_id: pedidoId,
         method: metodo,
         amount: importe,
+        tip: propina,
         reference: referencia || null,
       })
       return { vuelto: Number((data as { payment: { change_amount: string } }).payment.change_amount) }
@@ -187,6 +216,7 @@ export default function Cobrar() {
 
       setCobrado({
         vuelto: data.vuelto,
+        propina,
         pedido: pedido as Pedido,
         titulo: porComensal ? `${elegida?.etiqueta} ha pagado` : porMesa ? 'Mesa cobrada' : 'Pedido cobrado',
         // En un cobro parcial lo importante no es lo cobrado, es lo que falta:
@@ -238,6 +268,12 @@ export default function Cobrar() {
                 {dinero(cobrado.vuelto, moneda)}
               </p>
             </div>
+          )}
+
+          {cobrado.propina > 0 && (
+            <p className="cifras mt-3 text-sm text-piedra-600">
+              Incluye {dinero(cobrado.propina, moneda)} de propina
+            </p>
           )}
         </div>
 
@@ -365,6 +401,66 @@ export default function Cobrar() {
         </div>
       </section>
 
+      {porcentajePropina > 0 && totalCuenta > 0 && (
+        <section className="mb-4" aria-labelledby="titulo-propina">
+          <h2 id="titulo-propina" className="mb-2 text-sm font-semibold text-piedra-700">
+            ¿Deja propina? <span className="font-normal text-piedra-600">Es voluntaria: pregúntale.</span>
+          </h2>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="titulo-propina">
+            {(
+              [
+                ['no', 'Sin propina'],
+                ['sugerida', `${porcentajePropina} % · ${dinero(propinaSugerida, moneda)}`],
+                ['otra', 'Otro valor'],
+              ] as const
+            ).map(([clave, texto]) => (
+              <button
+                key={clave}
+                role="radio"
+                aria-checked={propinaElegida === clave}
+                onClick={() => {
+                  setPropinaElegida(clave)
+                  setRecibido('')
+                }}
+                className={`cifras min-h-12 rounded-xl px-2 text-sm font-semibold transition ${
+                  propinaElegida === clave
+                    ? 'bg-marca-600 text-white'
+                    : 'bg-white text-piedra-700 ring-1 ring-piedra-200 hover:ring-piedra-300'
+                }`}
+              >
+                {texto}
+              </button>
+            ))}
+          </div>
+
+          {propinaElegida === 'otra' && (
+            <label className="mt-2 flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-piedra-700">Valor de la propina</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={propinaOtra}
+                onChange={(e) => {
+                  setPropinaOtra(e.target.value)
+                  setRecibido('')
+                }}
+                placeholder="0"
+                className="cifras min-h-12 rounded-xl border border-piedra-300 px-3.5 text-right
+                           focus:border-marca-500 focus:outline-none"
+              />
+            </label>
+          )}
+
+          {propina > 0 && (
+            <p className="cifras mt-2 text-sm text-piedra-600">
+              Cuenta {dinero(totalCuenta, moneda)} + propina {dinero(propina, moneda)} ={' '}
+              <strong className="text-piedra-900">{dinero(total, moneda)}</strong>
+            </p>
+          )}
+        </section>
+      )}
+
       {esEfectivo && (
         <section className="mb-4 rounded-2xl border border-piedra-200 bg-white p-4">
           <h2 className="mb-2 text-sm font-semibold text-piedra-700">¿Con cuánto paga?</h2>
@@ -464,7 +560,7 @@ export default function Cobrar() {
       >
         {cobrar.isPending
           ? 'Cobrando…'
-          : `Cobrar ${dinero(total, moneda)}${porComensal ? '' : porMesa ? ' y cerrar la mesa' : ' y cerrar el pedido'}`}
+          : `Cobrar ${dinero(total, moneda)}${propina > 0 ? ' con propina' : ''}${porComensal ? '' : porMesa ? ' y cerrar la mesa' : ' y cerrar el pedido'}`}
       </button>
 
       <p className="mt-2 text-center text-xs text-piedra-500">
@@ -512,4 +608,11 @@ function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
       </Link>
     </div>
   )
+}
+
+/** La propina sugerida, a la centena en pesos y a dos decimales en el resto. */
+function redondearPropina(valor: number, moneda: string): number {
+  if (moneda === 'COP') return Math.round(valor / 100) * 100
+
+  return Math.round(valor * 100) / 100
 }

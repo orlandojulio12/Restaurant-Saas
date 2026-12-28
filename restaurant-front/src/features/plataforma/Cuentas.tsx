@@ -132,7 +132,9 @@ export default function Cuentas() {
                   <span className="shrink-0 text-right">
                     <span className="block text-sm font-semibold text-tinta">{c.plan_name}</span>
                     <span className="block text-xs text-tinta-suave">
-                      {c.expires_at ? `hasta ${fecha(c.expires_at)}` : 'sin pago'}
+                      {c.expires_at
+                        ? `${'is_trial' in c && c.is_trial ? 'prueba ' : ''}hasta ${fecha(c.expires_at)}`
+                        : 'sin pago'}
                     </span>
                   </span>
                 </button>
@@ -197,7 +199,9 @@ function Detalle({ tipo, id, onCerrar }: { tipo: AudienciaPlan; id: number; onCe
               <div>
                 <p className="text-xs text-tinta-suave">Plan</p>
                 <p className="text-lg font-bold text-tinta">{d.plan_name}</p>
-                <p className="text-sm text-tinta-suave">{d.expires_at ? `Pagado hasta ${fecha(d.expires_at)}` : 'Sin pago vigente'}</p>
+                <p className="text-sm text-tinta-suave">{d.expires_at
+                    ? `${'is_trial' in d && d.is_trial ? 'Prueba gratis' : 'Pagado'} hasta ${fecha(d.expires_at)}`
+                    : 'Sin pago vigente'}</p>
               </div>
               {!cambiando && <BotonSecundario onClick={() => setCambiando(true)}>Cambiar</BotonSecundario>}
             </div>

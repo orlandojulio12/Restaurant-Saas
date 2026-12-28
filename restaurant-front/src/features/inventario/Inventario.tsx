@@ -17,6 +17,7 @@ import {
 import { dinero } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import FormIngrediente from './FormIngrediente'
+import FormMerma from './FormMerma'
 import FormMovimiento from './FormMovimiento'
 
 type Seccion = 'ingredientes' | 'movimientos'
@@ -63,6 +64,10 @@ export default function Inventario() {
   const [error, setError] = useState<string | null>(null)
   const [editando, setEditando] = useState<Ingrediente | null | 'nuevo'>(null)
   const [moviendo, setMoviendo] = useState<Ingrediente | null>(null)
+  const [mermando, setMermando] = useState(false)
+
+  // La cifra que convence de anotar la merma: lo perdido este mes, en dinero.
+  const merma = useQuery({ queryKey: ['merma-mes'], queryFn: gestionInventario.mermaDelMes })
 
   const ingredientes = useQuery({
     queryKey: ['ingredientes'],
@@ -78,6 +83,7 @@ export default function Inventario() {
   const refrescar = () => {
     clienteQuery.invalidateQueries({ queryKey: ['ingredientes'] })
     clienteQuery.invalidateQueries({ queryKey: ['movimientos'] })
+    clienteQuery.invalidateQueries({ queryKey: ['merma-mes'] })
   }
 
   const borrar = useMutation({
@@ -119,11 +125,29 @@ export default function Inventario() {
               ? `${enAlerta} ingrediente${enAlerta === 1 ? '' : 's'} bajo mínimo`
               : 'Todo por encima del mínimo.'}
           </p>
+          {merma.data && merma.data.month_count > 0 && (
+            <p className="cifras mt-1 text-sm text-piedra-600">
+              Merma este mes:{' '}
+              <strong className="text-cancelado">{dinero(merma.data.month_cost, moneda)}</strong>
+              {merma.data.by_reason[0] && ` · sobre todo «${merma.data.by_reason[0].reason}»`}
+            </p>
+          )}
         </div>
 
-        {seccion === 'ingredientes' && (
-          <BotonPrimario onClick={() => setEditando('nuevo')}>+ Ingrediente</BotonPrimario>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {(ingredientes.data?.length ?? 0) > 0 && (
+            <button
+              onClick={() => setMermando(true)}
+              className="min-h-11 rounded-xl px-4 text-sm font-semibold text-cancelado ring-1 ring-cancelado/40
+                         transition hover:bg-cancelado-suave"
+            >
+              Registrar merma
+            </button>
+          )}
+          {seccion === 'ingredientes' && (
+            <BotonPrimario onClick={() => setEditando('nuevo')}>+ Ingrediente</BotonPrimario>
+          )}
+        </div>
       </header>
 
       <Pestanas
@@ -262,6 +286,22 @@ export default function Inventario() {
           onCerrar={() => setEditando(null)}
           onGuardado={() => {
             setEditando(null)
+            refrescar()
+          }}
+        />
+      )}
+
+      {mermando && (
+        <FormMerma
+          // Sin receta no hay qué descontar; esos se cuentan como ingrediente.
+          productos={(productos.data ?? []).filter(
+            (p) => !(recetas.data ?? []).some((sin) => sin.id === p.id),
+          )}
+          ingredientes={(ingredientes.data ?? []).filter((i) => i.is_active)}
+          moneda={moneda}
+          onCerrar={() => setMermando(false)}
+          onGuardado={() => {
+            setMermando(false)
             refrescar()
           }}
         />

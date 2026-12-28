@@ -69,6 +69,14 @@ curso" que lo olvide deja mesas ocupadas sin mostrar su pedido.
 `api/client.ts`). Sin eso, un token viejo en el móvil de un cliente lo expulsaba
 del menú del QR a una pantalla de login que no le corresponde.
 
+## Recuperar la contraseña (`features/auth`)
+
+`/recuperar` pide el correo y `/restablecer?token=` elige la nueva; las dos van en
+`RUTAS_PUBLICAS`, y `/restablecer` sin `SoloInvitados` porque el enlace se puede
+abrir con otra sesión abierta. La primera no insinúa si la cuenta existe. Al
+terminar se vuelve a `/entrar` con el correo puesto **por el estado del router, no
+por la URL**, para que no quede en el historial.
+
 ## La plazoleta (`features/plazoleta`)
 
 El panel del administrador del lote (`/plazoleta/…`: locales, mesas, QR y
@@ -95,6 +103,9 @@ Una sola pantalla para el restaurante (pestaña «Plan» de Ajustes, o
 `/ajustes?seccion=plan`) y para el lote (`/plazoleta/plan`): recibe la API y la
 clave de consulta, y muestra plan, uso de cada cupo, planes a la venta, la
 solicitud en curso y los pagos. Solicitar no cobra nada: avisa a la plataforma.
+Con `subscription.is_trial` dice «Prueba gratis hasta…», compara los planes
+contra el gratuito (se puede pedir Básico o Pro) y saca la prueba de «Pagos
+registrados».
 Las características se escriben sin el bot de WhatsApp, que no se anuncia.
 
 ## La plataforma (`features/plataforma`)
@@ -261,6 +272,18 @@ nunca: hacerlo dejó en su día cuatro secciones inalcanzables en tablet.
 
 El aterrizaje también depende del rol (`Aterrizaje` en `App.tsx`): el admin entra
 al panel de inicio, quien atiende va a mesas, la cocina a su tablero.
+
+## Cobro y merma
+
+**La propina arranca en «Sin propina».** `Cobrar.tsx` ofrece el `tip_percent` del
+restaurante (redondeado a la centena en pesos) u otro valor, pero no la da por
+incluida: es del cliente. Se suma a lo que hay que cubrir y viaja como `tip`.
+Con `tip_percent` en 0 la sección no aparece.
+
+**La merma se registra en platos.** `FormMerma` abre por defecto en «Un plato»,
+que descuenta su receta entera, y solo lista los productos con receta; el modo
+ingrediente queda para lo que se daña en bodega. Inventario muestra la merma del
+mes en dinero en la cabecera.
 
 ## La cocina va aparte
 

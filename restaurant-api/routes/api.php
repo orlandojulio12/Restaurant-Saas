@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
@@ -49,6 +50,13 @@ Route::post('/auth/register', [AuthController::class, 'register'])->middleware('
 
 // Límite estricto: el login es el blanco natural de un ataque de fuerza bruta.
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
+
+// Recuperar la contraseña. Cupos propios: pedir enlaces no debe gastar los
+// intentos de login, y cada envío es un correo que sale de la cuenta de Gmail.
+Route::post('/auth/forgot-password', [PasswordResetController::class, 'solicitar'])
+    ->middleware('throttle:5,60,recuperar');
+Route::post('/auth/reset-password', [PasswordResetController::class, 'restablecer'])
+    ->middleware('throttle:10,60,restablecer');
 
 // El administrador de la plazoleta tiene su propia puerta, con sus propios cupos.
 Route::post('/auth/plazoleta/register', [PlazoletaAuthController::class, 'register'])
@@ -174,6 +182,8 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
         Route::post('/ingredients/{ingredient}/movement', [InventoryController::class, 'addMovement']);
         Route::get('/inventory/alerts',                   [InventoryController::class, 'lowStockAlerts']);
         Route::get('/inventory/movements',                [InventoryController::class, 'movements']);
+        Route::get('/inventory/waste',                    [InventoryController::class, 'wasteSummary']);
+        Route::post('/products/{product}/waste',          [InventoryController::class, 'wasteProduct']);
 
         // Receta del producto: sin ella no hay nada que descontar al cerrar.
         Route::get('/products/{product}/ingredients', [ProductIngredientController::class, 'index']);

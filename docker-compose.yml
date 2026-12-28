@@ -27,7 +27,7 @@ x-laravel: &laravel
     db:
       condition: service_healthy
   environment: &laravel-env
-    APP_NAME: "Restaurante Dinámico"
+    APP_NAME: Talva
     APP_ENV: production
     APP_DEBUG: "false"
     APP_KEY: ${APP_KEY}
@@ -56,7 +56,15 @@ x-laravel: &laravel
     REVERB_SCHEME: http
     REVERB_SERVER_HOST: 0.0.0.0
     REVERB_SERVER_PORT: "8080"
-    MAIL_MAILER: log
+    # Correo saliente (recuperar la contraseña). Sin MAIL_MAILER=smtp se
+    # escribe en el log y no sale nada.
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+    MAIL_FROM_NAME: Talva
     WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
     WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
     WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}

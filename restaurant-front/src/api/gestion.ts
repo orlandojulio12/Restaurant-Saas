@@ -130,6 +130,13 @@ export type LineaReceta = {
   current_stock: number
 }
 
+/** Lo que se perdió en merma este mes, en la zona del restaurante. */
+export type ResumenMerma = {
+  month_cost: number
+  month_count: number
+  by_reason: { reason: string; cost: number }[]
+}
+
 export type Receta = {
   product_id: number
   product_name: string
@@ -164,6 +171,12 @@ export const gestionInventario = {
 
   movimientos: async (params: { ingredient_id?: number; type?: string } = {}) =>
     (await api.get<Paginado<Movimiento>>('/inventory/movements', { params })).data,
+
+  /** Merma de un plato entero: descuenta su receta × platos. */
+  mermaPlato: async (productoId: number, datos: { quantity: number; reason: string }) =>
+    (await api.post<{ cost: number }>(`/products/${productoId}/waste`, datos)).data,
+
+  mermaDelMes: async () => (await api.get<ResumenMerma>('/inventory/waste')).data,
 
   alertas: async () =>
     (await api.get<{ data: Ingrediente[]; count: number }>('/inventory/alerts')).data,
@@ -211,6 +224,8 @@ export type Ajustes = {
     notify_sound: boolean
     qr_confirm: boolean
     qr_table_code: boolean
+    /** Propina que sugiere la caja, en %. 0 = no se sugiere. */
+    tip_percent: number
   }
 }
 

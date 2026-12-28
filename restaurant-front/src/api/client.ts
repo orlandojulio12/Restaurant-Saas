@@ -89,7 +89,7 @@ export function interpretarError(error: unknown): FalloApi {
  */
 // `/plazoleta` tiene sesión propia (clientePlazoleta): un token de restaurante
 // caducado no debe sacar de allí al administrador del lote.
-const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/', '/plazoleta', '/plataforma']
+const RUTAS_PUBLICAS = ['/entrar', '/registro', '/recuperar', '/restablecer', '/m/', '/plazoleta', '/plataforma']
 
 function enRutaPublica(): boolean {
   // La portada se compara exacta: con `startsWith('/')` todo sería público.
