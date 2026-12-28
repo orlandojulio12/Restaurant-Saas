@@ -8,6 +8,7 @@ use App\Models\Additional;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAdditional;
+use App\Models\Restaurant;
 use App\Models\RestaurantTable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -120,8 +121,13 @@ class OrderService
             // sigue siendo la mesa 5 ocupada, y comprobar el tipo dejaba un
             // `takeaway` pedido desde el salón sin marcarla.
             if (!empty($data['table_id'])) {
+                // La mesa puede ser compartida, del lote del local: esas tienen
+                // restaurant_id nulo y sin esto nunca se marcaban ocupadas.
+                $lote = Restaurant::whereKey($restaurantId)->value('food_court_id');
+
                 RestaurantTable::where('id', $data['table_id'])
-                    ->where('restaurant_id', $restaurantId)
+                    ->where(fn($q) => $q->where('restaurant_id', $restaurantId)
+                        ->when($lote, fn($q) => $q->orWhere('food_court_id', $lote)))
                     ->update(['status' => 'occupied']);
             }
 

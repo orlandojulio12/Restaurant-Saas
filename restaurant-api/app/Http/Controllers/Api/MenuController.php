@@ -113,7 +113,7 @@ class MenuController extends Controller
             ->where('qr_code', $qrCode)
             ->firstOrFail();
 
-        if (!$this->sesion->requiereCodigo($restaurant->id)) {
+        if (!$this->sesion->requiereCodigoEn($mesa)) {
             return response()->json(['code' => null]);
         }
 
@@ -206,12 +206,28 @@ class MenuController extends Controller
             ->oldest()
             ->get();
 
-        return response()->json([
+        return response()->json(self::cuentaPublica($mesa, $pedidos));
+    }
+
+    /**
+     * La cuenta de una mesa tal como la ve el comensal. La comparten la carta de
+     * un local y la del lote, que solo se diferencian en cómo encuentran la mesa.
+     *
+     * @param \Illuminate\Support\Collection<int, Order> $pedidos
+     */
+    public static function cuentaPublica(RestaurantTable $mesa, $pedidos): array
+    {
+        return [
             'table'  => ['id' => $mesa->id, 'number' => $mesa->number],
             // El aviso al mesero que sigue sin atender: 'waiter', 'bill' o null.
             'call_type' => $mesa->call_type,
             'orders' => $pedidos->values()->map(fn($pedido, $i) => [
                 'id'         => $pedido->id,
+                // En una mesa de plazoleta cada ronda es de un local: el
+                // comensal tiene que saber a qué cocina fue cada cosa.
+                'restaurant' => $pedido->relationLoaded('restaurant') && $pedido->restaurant
+                    ? ['name' => $pedido->restaurant->name, 'slug' => $pedido->restaurant->slug]
+                    : null,
                 // Número de ronda dentro de la mesa, que es como lo cuenta el
                 // comensal: "lo que pedimos primero" y no el id global.
                 'round'      => $i + 1,
@@ -241,6 +257,6 @@ class MenuController extends Controller
             // Sin impuestos ni descuentos: es una referencia para el comensal,
             // no la cuenta definitiva. Esa la cierra la caja.
             'total'  => round($pedidos->sum(fn($p) => (float) $p->total), 2),
-        ]);
+        ];
     }
 }

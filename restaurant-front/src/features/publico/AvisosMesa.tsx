@@ -19,25 +19,26 @@ export function CodigoCompartir({ codigo }: { codigo: string }) {
  * comensal también sale como hecho.
  */
 export function BotonesAviso({
-  slug,
+  base,
   codigoMesa,
   codigo,
   aviso,
   onCodigoRechazado,
 }: {
-  slug: string | undefined
+  /** `/menu/{local}` o `/lote/{lote}`: de quién es la mesa. */
+  base: string
   codigoMesa: string
   codigo: string | null
   aviso: TipoAviso | null
   onCodigoRechazado: (usado: string | null) => void
 }) {
   const cliente = useQueryClient()
-  const claveMesa = ['estado-mesa', slug, codigoMesa]
+  const claveMesa = ['estado-mesa', base, codigoMesa]
 
   const llamar = useMutation({
     mutationFn: async (type: TipoAviso) =>
       (
-        await publico.post<LlamarMesaPub>(`/menu/${slug}/mesa/${codigoMesa}/llamar`, {
+        await publico.post<LlamarMesaPub>(`${base}/mesa/${codigoMesa}/llamar`, {
           type,
           code: codigo,
         })

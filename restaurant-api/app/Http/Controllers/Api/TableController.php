@@ -84,7 +84,7 @@ class TableController extends Controller
     {
         abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
-        return $this->conPedidos($table);
+        return $this->conPedidos($table, (int) $request->input('restaurant_id'));
     }
 
     public function update(Request $request, RestaurantTable $table): JsonResponse
@@ -123,7 +123,7 @@ class TableController extends Controller
 
         $this->sesion->atender($table);
 
-        return $this->conPedidos($table);
+        return $this->conPedidos($table, (int) $request->input('restaurant_id'));
     }
 
     /** Borra el código: el siguiente que escanee abre la mesa de nuevo. */
@@ -134,7 +134,7 @@ class TableController extends Controller
         $this->sesion->cerrar($table);
         event(new TableStatusUpdated($table));
 
-        return $this->conPedidos($table);
+        return $this->conPedidos($table, (int) $request->input('restaurant_id'));
     }
 
     /**
@@ -149,10 +149,14 @@ class TableController extends Controller
         );
     }
 
-    private function conPedidos(RestaurantTable $table): JsonResponse
+    private function conPedidos(RestaurantTable $table, ?int $restaurantId = null): JsonResponse
     {
+        // En una mesa compartida, el total y los pedidos son solo los del local
+        // que pregunta, igual que en el plano.
         $table->load(['zone', 'orders' => fn($q) =>
-            $q->whereNotIn('status', Order::TERMINALES)->with('items')
+            $q->whereNotIn('status', Order::TERMINALES)
+                ->when($restaurantId, fn($q) => $q->where('restaurant_id', $restaurantId))
+                ->with('items')
         ]);
 
         return response()->json(new TableResource($table));
@@ -162,7 +166,9 @@ class TableController extends Controller
     {
         abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
+        // Solo los del local: en una mesa compartida también hay pedidos de otros.
         $orders = Order::with(['items.additionals', 'user'])
+            ->where('restaurant_id', $request->input('restaurant_id'))
             ->where('table_id', $table->id)
             ->whereIn('status', Order::ACTIVOS)
             ->latest()

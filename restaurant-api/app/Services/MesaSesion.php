@@ -34,6 +34,20 @@ class MesaSesion
     }
 
     /**
+     * Si esta mesa pide código. Una mesa de plazoleta no es de ningún local, así
+     * que la regla la pone el lote (`table_code_required`), no el ajuste de un
+     * restaurante.
+     */
+    public function requiereCodigoEn(RestaurantTable $mesa): bool
+    {
+        if ($mesa->esDePlazoleta()) {
+            return (bool) ($mesa->foodCourt?->table_code_required ?? true);
+        }
+
+        return $this->requiereCodigo($mesa->restaurant_id);
+    }
+
+    /**
      * El código en vigor, o null. La caducidad es perezosa: se limpia aquí, al
      * consultarlo, y no con una tarea programada.
      */
@@ -87,7 +101,7 @@ class MesaSesion
      */
     public function verificar(RestaurantTable $mesa, ?string $code): ?JsonResponse
     {
-        if (!$this->requiereCodigo($mesa->restaurant_id)) {
+        if (!$this->requiereCodigoEn($mesa)) {
             return null;
         }
 

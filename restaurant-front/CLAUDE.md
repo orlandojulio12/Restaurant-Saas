@@ -93,8 +93,12 @@ envuelven `QrDelLocal` y `QrPlazoleta`), y `PanelMarca` e `Interruptor` salen de
 
 **En el panel de un restaurante** manda `restaurante.food_court`. Si no es nulo:
 Ajustes no tiene la pestaña de mesas ni los dos interruptores del QR, y no envía
-`currency` ni `timezone` (el backend daría 422); Mesas muestra un aviso en lugar
-del plano. `Registro` admite el código del lote y se prellena desde `?codigo=`,
+`currency` ni `timezone` (el backend daría 422); Mesas muestra la sala
+compartida del lote, con solo los pedidos de este local. En una mesa compartida,
+`NuevoPedido` pregunta «¿Para qué local?» si el lote deja pedidos cruzados: la
+carta del otro local sale de su `GET /menu/{slug}` público (`cartaComoMenu`),
+cambiar de local vacía el carrito y al enviar se vuelve a Mesas, porque ese
+pedido es del otro panel. `Registro` admite el código del lote y se prellena desde `?codigo=`,
 que es el enlace que comparte el administrador.
 
 ## El plan del cliente (`components/plan/PanelPlan.tsx`)
@@ -193,6 +197,25 @@ un bloqueo no se reintentan.
 dos veces, se respondería a sí mismo «esta mesa ya está abierta». Los errores se
 leen con `falloDeMesa` (`clientePublico.ts`) porque **hay dos 429 distintos**: el
 del código trae `error` y `retry_after`; el límite de peticiones llega pelado.
+
+### La carta del lote (`CartaLote.tsx`, `/p/:slug`)
+
+El QR de una mesa compartida de plazoleta. Primero la lista de locales con la
+marca del lote; al tocar uno, `?local=` en la URL —para que el atrás del móvil
+vuelva a la lista— y se monta **la misma `MenuPublico`** con la prop `lote`.
+
+Con `lote`, `MenuPublico` cambia tres cosas y nada más:
+
+- **La mesa es del lote.** Todo lo de la mesa (abrir, código, cuenta, avisos) va
+  contra una `base`: `/menu/{local}` o `/lote/{lote}`. `useCodigoMesa`,
+  `CodigoMesa` y `BotonesAviso` reciben esa base, no un slug.
+- **El carrito, el nombre y el código van por el lote** (`carrito:lote:{lote}:{qr}`),
+  así que se comparten entre locales. Cada línea guarda su `local` y el carrito
+  lo muestra; la cuenta dice de qué local es cada ronda.
+- **Se envía a `POST /orders/lote`**, que responde un pedido por local.
+
+La lista lee ese mismo carrito de `localStorage` para ofrecer «Ver mi pedido»,
+que entra al último local con `?ver=pedido` y el carrito abierto.
 
 ## Portada, movimiento y SEO
 

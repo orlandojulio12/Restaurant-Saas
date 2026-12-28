@@ -12,6 +12,7 @@ import type { Rol } from './api/tipos'
 // QR no tiene por qué bajarse el panel entero.
 const Portada = lazy(() => import('./features/portada/Portada'))
 const MenuPublico = lazy(() => import('./features/publico/MenuPublico'))
+const CartaLote = lazy(() => import('./features/publico/CartaLote'))
 const Entrar = lazy(() => import('./features/auth/Entrar'))
 const Registro = lazy(() => import('./features/auth/Registro'))
 const Recuperar = lazy(() => import('./features/auth/Recuperar'))
@@ -57,6 +58,7 @@ export default function App() {
 
           {/* Pública: la abre el comensal desde el QR, sin sesión ni panel. */}
           <Route path="/m/:slug" element={<MenuPublico />} />
+          <Route path="/p/:slug" element={<CartaLote />} />
 
           <Route path="/entrar" element={<SoloInvitados><Entrar /></SoloInvitados>} />
           <Route path="/registro" element={<SoloInvitados><Registro /></SoloInvitados>} />

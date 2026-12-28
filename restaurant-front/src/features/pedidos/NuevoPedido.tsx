@@ -10,7 +10,8 @@ import {
   totalCarrito,
   type LineaCarrito,
 } from '../../api/pedidos'
-import type { Adicional, Producto, TipoPedido } from '../../api/tipos'
+import type { Adicional, Categoria, Producto, TipoPedido } from '../../api/tipos'
+import { publico } from '../publico/clientePublico'
 import { dinero, TIPOS } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import FotoProducto from '../../components/FotoProducto'
@@ -52,15 +53,57 @@ export default function NuevoPedido() {
   })
   const { data: mesas = [] } = useQuery({ queryKey: ['mesas'], queryFn: menuApi.mesas })
 
+  // Pedido cruzado. En una mesa compartida, si el lote deja que los meseros
+  // tomen pedidos de cualquier local, se elige para cuál: el pedido es de ese
+  // local (su cocina y su caja) y su carta sale de la pública, que ya existe.
+  const lote = sesion?.restaurante.food_court ?? null
+  const enMesaCompartida =
+    tipo === 'dine_in' && Boolean(lote) && Boolean(mesas.find((m) => m.id === mesaId)?.shared)
+  const [localDestino, setLocalDestino] = useState<string | null>(null)
+
+  const { data: datosLote } = useQuery({
+    queryKey: ['lote-publico', lote?.slug, 'personal'],
+    queryFn: async () =>
+      (
+        await publico.get<{ staff_cross_orders: boolean; locals: { name: string; slug: string }[] }>(
+          `/lote/${lote?.slug}`,
+        )
+      ).data,
+    enabled: enMesaCompartida,
+  })
+
+  const otrosLocales =
+    enMesaCompartida && datosLote?.staff_cross_orders
+      ? datosLote.locals.filter((l) => l.slug !== sesion?.restaurante.slug)
+      : []
+  const destino = otrosLocales.find((l) => l.slug === localDestino) ?? null
+
+  const { data: cartaAjena, isLoading: cargandoAjena } = useQuery({
+    queryKey: ['carta-ajena', destino?.slug],
+    queryFn: async () => cartaComoMenu((await publico.get<CartaPublica>(`/menu/${destino?.slug}`)).data),
+    enabled: Boolean(destino),
+  })
+
+  const categoriasVista = destino ? (cartaAjena?.categorias ?? []) : categorias
+  const productosVista = destino ? (cartaAjena?.productos ?? []) : productos
+
+  function elegirLocal(slug: string | null) {
+    if (slug === (destino?.slug ?? null)) return
+    // Los platos de un local no valen en la cocina de otro.
+    setCarrito([])
+    setCategoriaId('todas')
+    setLocalDestino(slug)
+  }
+
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase()
 
-    return productos.filter(
+    return productosVista.filter(
       (p) =>
         (categoriaId === 'todas' || p.category_id === categoriaId) &&
         (!texto || p.name.toLowerCase().includes(texto)),
     )
-  }, [productos, categoriaId, busqueda])
+  }, [productosVista, categoriaId, busqueda])
 
   const crear = useMutation({
     mutationFn: () =>
@@ -68,6 +111,7 @@ export default function NuevoPedido() {
         type: tipo,
         table_id: tipo === 'dine_in' ? mesaId : null,
         delivery_address: tipo === 'delivery' ? direccion : null,
+        restaurant_slug: destino?.slug ?? null,
         items: carrito.map((l) => ({
           product_id: l.producto.id,
           quantity: l.cantidad,
@@ -78,7 +122,8 @@ export default function NuevoPedido() {
     onSuccess: (pedido) => {
       clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
       clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
-      navegar(`/pedidos/${pedido.id}`, { replace: true })
+      // Un pedido de otro local no se puede abrir desde aquí: es de su panel.
+      navegar(destino ? '/mesas' : `/pedidos/${pedido.id}`, { replace: true })
     },
     onError: (e) => setError(interpretarError(e).mensaje),
   })
@@ -152,6 +197,39 @@ export default function NuevoPedido() {
           onDireccion={setDireccion}
         />
 
+        {otrosLocales.length > 0 && (
+          <fieldset className="mb-4 rounded-2xl border border-piedra-200 bg-white p-3">
+            <legend className="px-1 text-sm font-semibold text-piedra-800">¿Para qué local?</legend>
+            <div className="flex flex-wrap gap-2">
+              {[{ slug: null, name: sesion?.restaurante.name ?? 'Este local' }, ...otrosLocales].map(
+                (l) => {
+                  const activo = (destino?.slug ?? null) === l.slug
+                  return (
+                    <button
+                      key={l.slug ?? 'propio'}
+                      type="button"
+                      aria-pressed={activo}
+                      onClick={() => elegirLocal(l.slug)}
+                      className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition ${
+                        activo
+                          ? 'bg-marca-600 text-white'
+                          : 'bg-piedra-100 text-piedra-700 hover:bg-piedra-200'
+                      }`}
+                    >
+                      {l.name}
+                    </button>
+                  )
+                },
+              )}
+            </div>
+            {destino && (
+              <p className="mt-2 text-sm text-piedra-600">
+                Lo prepara y lo cobra {destino.name}. La nota dice que lo tomaste tú.
+              </p>
+            )}
+          </fieldset>
+        )}
+
         <input
           type="search"
           value={busqueda}
@@ -165,7 +243,7 @@ export default function NuevoPedido() {
           <Pestana activa={categoriaId === 'todas'} onClick={() => setCategoriaId('todas')}>
             Todo
           </Pestana>
-          {categorias.map((c) => (
+          {categoriasVista.map((c) => (
             <Pestana
               key={c.id}
               activa={categoriaId === c.id}
@@ -176,7 +254,7 @@ export default function NuevoPedido() {
           ))}
         </div>
 
-        {isLoading ? (
+        {isLoading || (destino && cargandoAjena) ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="h-24 animate-pulse rounded-2xl bg-piedra-200" />
@@ -479,4 +557,65 @@ function BotonProducto({
       </span>
     </button>
   )
+}
+
+/** Lo que devuelve `GET /menu/{slug}`, solo lo que hace falta para pedir. */
+type CartaPublica = {
+  categories: {
+    id: number
+    name: string
+    image_url: string | null
+    products: {
+      id: number
+      name: string
+      description: string | null
+      image_url: string | null
+      price: string
+      preparation_time: number
+      additional_groups: {
+        id: number
+        name: string
+        selection_type: 'single' | 'multiple'
+        is_required: boolean
+        additionals: { id: number; name: string; extra_price: string }[]
+      }[]
+    }[]
+  }[]
+}
+
+/**
+ * La carta pública de otro local con la forma del menú del panel. Solo trae lo
+ * que está a la venta, así que todo sale disponible; el costo no se conoce ni
+ * hace falta, porque el pedido lo valora el backend.
+ */
+function cartaComoMenu(carta: CartaPublica): { categorias: Categoria[]; productos: Producto[] } {
+  return {
+    categorias: carta.categories.map((c, i) => ({
+      id: c.id,
+      name: c.name,
+      description: null,
+      image_url: c.image_url,
+      sort_order: i,
+      is_active: true,
+    })),
+    productos: carta.categories.flatMap((c) =>
+      c.products.map((p, i) => ({
+        id: p.id,
+        category_id: c.id,
+        name: p.name,
+        description: p.description,
+        image_url: p.image_url,
+        price: p.price,
+        cost: '0',
+        preparation_time: p.preparation_time,
+        is_available: true,
+        is_suggested: false,
+        sort_order: i,
+        additional_groups: p.additional_groups.map((g) => ({
+          ...g,
+          additionals: g.additionals.map((a) => ({ ...a, extra_price: Number(a.extra_price), is_available: true })),
+        })),
+      })),
+    ),
+  }
 }

@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\BroadcastController;
+use App\Http\Controllers\Api\LotePublicoController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\Plazoleta\AuthController as PlazoletaAuthController;
@@ -97,6 +98,17 @@ Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/llamar', [MenuController::clas
 
 // Crear pedidos sin autenticar necesita freno: es la ruta más abusable.
 Route::post('/orders/qr', [OrderController::class, 'storeFromQr'])->middleware('throttle:10,1,pedido-qr');
+
+// La carta del lote: el QR de una mesa compartida de plazoleta. Mismos cupos
+// que las de un local, con sus propios prefijos.
+Route::get('/lote/{slug}', [LotePublicoController::class, 'show'])->middleware('throttle:60,1,lote');
+Route::get('/lote/{slug}/mesa/{qrCode}', [LotePublicoController::class, 'tableState'])
+    ->middleware('throttle:120,1,estado-mesa-lote');
+Route::post('/lote/{slug}/mesa/{qrCode}/abrir', [LotePublicoController::class, 'openTable'])
+    ->middleware('throttle:abrir-mesa');
+Route::post('/lote/{slug}/mesa/{qrCode}/llamar', [LotePublicoController::class, 'callWaiter'])
+    ->middleware('throttle:llamar-mesero');
+Route::post('/orders/lote', [OrderController::class, 'storeFromLote'])->middleware('throttle:10,1,pedido-lote');
 
 // WhatsApp webhook — Meta verifica con GET, envía mensajes con POST
 Route::get('/webhook/whatsapp',  [WhatsappController::class, 'verify']);

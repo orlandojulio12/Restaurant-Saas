@@ -14,14 +14,15 @@ const VACIO = Array<string>(CIFRAS).fill('')
  * a una mesa abierta).
  */
 export default function CodigoMesa({
-  slug,
+  base,
   codigoMesa,
   cerrada,
   falloAlAbrir,
   onEntrar,
   onReabrir,
 }: {
-  slug: string | undefined
+  /** `/menu/{local}` o `/lote/{lote}`. */
+  base: string
   codigoMesa: string
   /** El código que tenía este móvil dejó de valer. */
   cerrada: boolean
@@ -36,7 +37,7 @@ export default function CodigoMesa({
 
   const comprobar = useMutation({
     mutationFn: async (code: string) =>
-      (await publico.get<unknown>(`/menu/${slug}/mesa/${codigoMesa}`, { params: { code } })).data,
+      (await publico.get<unknown>(`${base}/mesa/${codigoMesa}`, { params: { code } })).data,
     onSuccess: (estado, code) => onEntrar(code, estado),
     onError: () => {
       setCifras(VACIO)

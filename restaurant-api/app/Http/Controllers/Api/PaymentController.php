@@ -141,7 +141,10 @@ class PaymentController extends Controller
     {
         $restaurantId = (int) $request->input('restaurant_id');
 
-        abort_if($table->restaurant_id !== $restaurantId, 403);
+        // Una mesa de plazoleta la cobra cualquier local del lote, pero cada uno
+        // solo lo suyo: todo lo de abajo filtra por restaurant_id, así que la
+        // caja de un local nunca toca dinero de otro.
+        abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
         $data = $request->validate([
             'method'    => ['required', 'in:cash,card,nequi,daviplata,bancolombia,transfer,other'],

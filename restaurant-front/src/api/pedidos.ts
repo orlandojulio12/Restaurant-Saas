@@ -26,6 +26,8 @@ export type NuevoPedido = {
   customer_id?: number | null
   delivery_address?: string | null
   notes?: string | null
+  /** Pedido cruzado: en una mesa compartida, para otro local del lote. */
+  restaurant_slug?: string | null
   items: {
     product_id: number
     quantity: number

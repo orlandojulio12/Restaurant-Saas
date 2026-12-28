@@ -15,13 +15,14 @@ import { publico } from './clientePublico'
  * se queda guardado hasta que llega un código de verdad; el toque no se guarda.
  */
 export function useCodigoMesa({
-  slug,
+  base,
   codigoMesa,
   requerido,
   codigo,
   setCodigo,
 }: {
-  slug: string | undefined
+  /** `/menu/{local}` o `/lote/{lote}`: de quién es la mesa. */
+  base: string
   codigoMesa: string
   /** Hay una mesa reconocida y el restaurante pide código. */
   requerido: boolean
@@ -29,7 +30,7 @@ export function useCodigoMesa({
   setCodigo: React.Dispatch<React.SetStateAction<string | null>>
 }) {
   const cliente = useQueryClient()
-  const claveAbrir = ['abrir-mesa', slug, codigoMesa]
+  const claveAbrir = ['abrir-mesa', base, codigoMesa]
   const [pidioAbrir, setPidioAbrir] = useState(false)
 
   // Es un POST, pero va como consulta para que salga una sola vez: un efecto
@@ -37,7 +38,7 @@ export function useCodigoMesa({
   const apertura = useQuery({
     queryKey: claveAbrir,
     queryFn: async () => {
-      const { data } = await publico.post<AbrirMesaPub>(`/menu/${slug}/mesa/${codigoMesa}/abrir`)
+      const { data } = await publico.post<AbrirMesaPub>(`${base}/mesa/${codigoMesa}/abrir`)
       if (data.code) setCodigo(data.code)
       return data
     },
@@ -68,7 +69,8 @@ export function useCodigoMesa({
       setCodigo((actual) => (actual === usado ? '' : actual))
     }
     // Por si el restaurante acaba de activar el ajuste con la carta abierta.
-    void cliente.invalidateQueries({ queryKey: ['menu-publico', slug] })
+    void cliente.invalidateQueries({ queryKey: ['menu-publico'] })
+    void cliente.invalidateQueries({ queryKey: ['lote-publico'] })
   }
 
   // `code: null` es que el ajuste se apagó después de cargar la carta.

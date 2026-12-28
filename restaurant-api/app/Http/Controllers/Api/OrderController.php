@@ -8,6 +8,7 @@ use App\Services\CargaCocina;
 use App\Http\Resources\OrderResource;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\FoodCourt;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Restaurant;
@@ -18,6 +19,7 @@ use App\Services\OrderService;
 use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -91,6 +93,8 @@ class OrderController extends Controller
             'delivery_address'      => ['nullable', 'string'],
             'delivery_notes'        => ['nullable', 'string'],
             'notes'                 => ['nullable', 'string'],
+            // Pedido cruzado: en una mesa de plazoleta, para otro local del lote.
+            'restaurant_slug'       => ['nullable', 'string'],
             'items'                 => ['required', 'array', 'min:1'],
             'items.*.product_id'    => ['required', 'integer'],
             'items.*.quantity'      => ['required', 'integer', 'min:1'],
@@ -100,13 +104,41 @@ class OrderController extends Controller
         ]);
 
         $restaurantId = (int) $request->input('restaurant_id');
+        $userId       = $request->user()?->id;
 
         // La mesa llega del cliente: sin esto, con un id ajeno el pedido caería
-        // en la cuenta de otro local o en una mesa de plazoleta. La fase 3 lo
-        // relajará a User::puedeAtenderMesa para las mesas compartidas.
-        if (isset($data['table_id'])
-            && !RestaurantTable::where('restaurant_id', $restaurantId)->whereKey($data['table_id'])->exists()) {
+        // en la cuenta de otro local. Una mesa compartida del propio lote sí
+        // vale: la regla de quién la atiende es una sola, `puedeAtenderMesa`.
+        $mesa = isset($data['table_id']) ? RestaurantTable::find($data['table_id']) : null;
+
+        if (isset($data['table_id']) && (!$mesa || !$request->user()->puedeAtenderMesa($mesa))) {
             throw ValidationException::withMessages(['table_id' => 'Esa mesa no es de este local.']);
+        }
+
+        // «Los meseros toman pedidos de cualquier local»: el pedido es del otro
+        // local —su cocina, su caja, sus ventas— y no lleva el usuario de quien
+        // lo tomó, que es de otro restaurante y descuadraría sus reportes por
+        // mesero. Queda dicho en la nota.
+        if (!empty($data['restaurant_slug'])) {
+            $destino = Restaurant::where('slug', $data['restaurant_slug'])->where('is_active', true)->first();
+
+            if (!$destino || $destino->id !== $restaurantId) {
+                $lote = $mesa?->esDePlazoleta() ? $mesa->foodCourt : null;
+
+                if (!$destino || !$lote || !$lote->staff_cross_orders
+                    || $destino->food_court_id !== $lote->id || isset($data['customer_id'])) {
+                    throw ValidationException::withMessages([
+                        'restaurant_slug' => 'Ese pedido no se puede tomar para otro local.',
+                    ]);
+                }
+
+                $propio = Restaurant::find($restaurantId);
+                $firma  = "Tomado por {$request->user()->name} de {$propio->name}";
+                $data['notes'] = trim($firma . (empty($data['notes']) ? '' : ' · ' . $data['notes']));
+
+                $restaurantId = $destino->id;
+                $userId       = null;
+            }
         }
 
         // Lo mismo con el cliente: la respuesta del pedido trae su nombre y su
@@ -123,7 +155,7 @@ class OrderController extends Controller
         $order = $this->orders->create(
             $data,
             $restaurantId,
-            $request->user()?->id,
+            $userId,
             $this->productosDelRestaurante($data, $restaurantId),
         );
 
@@ -264,21 +296,8 @@ class OrderController extends Controller
             return $error;
         }
 
-        // Una carta cargada antes de encender el menú exprés todavía muestra
-        // los platos lentos: se rechazan aquí, que es donde manda.
-        if (($expreso = app(CargaCocina::class)->limiteExpreso($restaurant->id)) !== null) {
-            $lentos = Product::where('restaurant_id', $restaurant->id)
-                ->whereIn('id', collect($data['items'])->pluck('product_id'))
-                ->where('preparation_time', '>', $expreso)
-                ->pluck('name');
-
-            if ($lentos->isNotEmpty()) {
-                return response()->json([
-                    'message' => 'La cocina está a tope y ' . $lentos->join(', ', ' y ') . ' tarda más de la cuenta ahora mismo. Elige otro plato.',
-                    'error'   => 'menu_expreso',
-                    'products' => $lentos->values(),
-                ], 422);
-            }
+        if ($error = $this->rechazoExpreso($data, $restaurant->id)) {
+            return $error;
         }
 
         // Opcional por restaurante: con la confirmación activada el pedido
@@ -301,6 +320,123 @@ class OrderController extends Controller
         );
 
         return response()->json(new OrderResource($order), 201);
+    }
+
+    /**
+     * El pedido desde la carta del lote: un solo envío con platos de varios
+     * locales, que se parte en un pedido por local.
+     *
+     * Cada local recibe en su cocina solo lo suyo y lo cobra su caja; el
+     * comensal sigue viendo una sola cuenta de mesa. Las reglas son las del
+     * lote y no las de cada local: código de mesa y confirmación del mesero.
+     * Todo o nada: si un local no puede recibir su parte, no sale ninguna.
+     */
+    public function storeFromLote(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'food_court_slug'       => ['required', 'string'],
+            'qr_code'               => ['required', 'string'],
+            'code'                  => ['nullable', 'string'],
+            'type'                  => ['nullable', 'in:' . implode(',', Order::TIPOS_QR)],
+            'diner_name'            => ['nullable', 'string', 'max:60'],
+            'notes'                 => ['nullable', 'string'],
+            'items'                 => ['required', 'array', 'min:1'],
+            'items.*.product_id'    => ['required', 'integer'],
+            'items.*.quantity'      => ['required', 'integer', 'min:1'],
+            'items.*.notes'         => ['nullable', 'string'],
+            'items.*.additionals'   => ['nullable', 'array'],
+            'items.*.additionals.*' => ['integer'],
+        ]);
+
+        $lote = FoodCourt::where('slug', $data['food_court_slug'])->where('is_active', true)->firstOrFail();
+
+        $mesa = RestaurantTable::where('food_court_id', $lote->id)
+            ->where('qr_code', $data['qr_code'])
+            ->first();
+
+        if (!$mesa) {
+            return response()->json(['message' => 'La mesa no pertenece a esta plazoleta.'], 422);
+        }
+
+        if ($error = $this->sesion->verificar($mesa, $data['code'] ?? null)) {
+            return $error;
+        }
+
+        $productos = Product::whereIn('id', collect($data['items'])->pluck('product_id')->unique())
+            ->get(['id', 'restaurant_id'])
+            ->keyBy('id');
+
+        $locales = Restaurant::whereIn('id', $productos->pluck('restaurant_id')->unique())
+            ->where('food_court_id', $lote->id)
+            ->where('is_active', true)
+            ->get()
+            ->keyBy('id');
+
+        $todos = collect($data['items'])->every(
+            fn($i) => $productos->has($i['product_id']) && $locales->has($productos[$i['product_id']]->restaurant_id),
+        );
+
+        if (!$todos) {
+            return response()->json(['message' => 'Uno o más platos no son de un local de esta plazoleta.'], 422);
+        }
+
+        $base = [...$data, 'table_id' => $mesa->id, 'type' => $data['type'] ?? 'dine_in'];
+
+        $partes = collect($data['items'])
+            ->groupBy(fn($i) => $productos[$i['product_id']]->restaurant_id)
+            ->map(fn($items) => [...$base, 'items' => $items->values()->all()]);
+
+        // Primero se comprueba todo y después se crea: un cupo agotado o un
+        // plato lento en el tercer local no debe dejar enviados los dos primeros.
+        foreach ($partes as $restaurantId => $parte) {
+            if ($error = $this->validarPedido($parte, $restaurantId)) {
+                return $error;
+            }
+
+            if ($error = $this->rechazoExpreso($parte, $restaurantId, $locales[$restaurantId]->name)) {
+                return $error;
+            }
+        }
+
+        $estado = $lote->waiter_confirm ? 'proposed' : 'pending';
+
+        $pedidos = DB::transaction(fn() => $partes->map(fn($parte, $restaurantId) => $this->orders->create(
+            $parte,
+            $restaurantId,
+            null,
+            $this->productosDelRestaurante($parte, $restaurantId),
+            $estado,
+        ))->values());
+
+        return response()->json(['orders' => OrderResource::collection($pedidos)], 201);
+    }
+
+    /**
+     * Una carta cargada antes de encender el menú exprés todavía muestra los
+     * platos lentos: se rechazan aquí, que es donde manda.
+     */
+    private function rechazoExpreso(array $data, int $restaurantId, ?string $local = null): ?JsonResponse
+    {
+        if (($expreso = app(CargaCocina::class)->limiteExpreso($restaurantId)) === null) {
+            return null;
+        }
+
+        $lentos = Product::where('restaurant_id', $restaurantId)
+            ->whereIn('id', collect($data['items'])->pluck('product_id'))
+            ->where('preparation_time', '>', $expreso)
+            ->pluck('name');
+
+        if ($lentos->isEmpty()) {
+            return null;
+        }
+
+        $cocina = $local ? "La cocina de {$local}" : 'La cocina';
+
+        return response()->json([
+            'message'  => "{$cocina} está a tope y " . $lentos->join(', ', ' y ') . ' tarda más de la cuenta ahora mismo. Elige otro plato.',
+            'error'    => 'menu_expreso',
+            'products' => $lentos->values(),
+        ], 422);
     }
 
     /**

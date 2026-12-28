@@ -17,7 +17,7 @@ restaurant-api/
     │   ├── Console/Commands/ GenerateDailySummaries.php
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
-    │   │   ├── Controllers/Api/  25 controladores
+    │   │   ├── Controllers/Api/  26 controladores
     │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, PlatformScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
@@ -25,7 +25,7 @@ restaurant-api/
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
     ├── database/migrations/  46 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        49 archivos en Feature · 491 tests en total
+    ├── tests/Feature/        50 archivos en Feature · 502 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -97,9 +97,12 @@ mesa junta pedidos de otros locales. La usan ver, `orders`, `atender` y
 local de plazoleta no crea mesas: `POST /tables` responde 422 «Las mesas de este
 local son de la plazoleta.».
 
-**Crear un pedido desde el panel solo admite una mesa propia.** `POST /orders` con
-un `table_id` de otro restaurante o de la plazoleta da 422 en `table_id` («Esa
-mesa no es de este local.»). La fase 3 lo relajará a `puedeAtenderMesa()`.
+**Crear un pedido desde el panel admite las mesas que `puedeAtenderMesa()` deja**:
+las propias y las compartidas del lote. Otra da 422 en `table_id` («Esa mesa no
+es de este local.»). Ver, cobrar y los pedidos de la mesa (`/tables/{id}`,
+`/tables/{id}/orders`, `/payments/table/{id}`) **filtran siempre por el
+`restaurant_id` del que pregunta**: en una mesa compartida hay pedidos de otros
+locales y ninguno debe ver ni cobrar los ajenos.
 
 **Las imágenes de `PUT /settings` solo se suben como archivo** (`logo`, `cover`):
 `logo_url` y `cover_url` se ignoran, y al reemplazar solo se borra lo que está en
@@ -171,6 +174,40 @@ Un local o una mesa de otra plazoleta dan **404**, no 403. Las imágenes solo se
 suben como archivo (`logo`, `cover`, en `multipart/form-data` con `POST` +
 `_method=PUT`) y se quitan con `remove_logo` / `remove_cover`; `logo_url` y
 `cover_url` se ignoran.
+
+## La carta del lote (plazoleta, fase 3)
+
+Rutas públicas de `LotePublicoController`, gemelas de las de la carta de un local:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /lote/{slug}?qr=` | lote, mesa, `table_code_required`, `staff_cross_orders` y locales activos (`name, slug, logo_url, brand_color`) |
+| `GET /lote/{slug}/mesa/{qr}?code=` | la cuenta de la mesa con los pedidos de **todos** los locales; cada ronda trae `restaurant {name, slug}` |
+| `POST /lote/{slug}/mesa/{qr}/abrir`, `…/llamar` | lo mismo que en un local; el aviso sale en la sala de todos |
+| `POST /orders/lote` | `food_court_slug`, `qr_code`, `code`, `items`… → `{orders: [...]}`, uno por local |
+
+La carta de cada local sigue saliendo de `GET /menu/{slug}`. La cuenta la arma
+`MenuController::cuentaPublica()`, compartida por las dos cartas.
+
+- **El pedido es todo o nada.** Se comprueban primero todos los locales —que el
+  plato sea de un local activo del lote, el cupo diario de cada plan, el menú
+  exprés de cada cocina («La cocina de Sushi está a tope…»)— y solo después se
+  crean, en una transacción.
+- **Las reglas son las del lote**: `MesaSesion::requiereCodigoEn()` lee
+  `table_code_required` en una mesa compartida (no el `qr_table_code` del
+  local), y el estado inicial sale de `waiter_confirm`, no de `qr_confirm`.
+- **Pedido cruzado.** `POST /orders` acepta `restaurant_slug` en una mesa
+  compartida si el lote tiene `staff_cross_orders`: el pedido es del otro local,
+  con `user_id` nulo (un usuario de otro restaurante descuadraría sus reportes
+  por mesero) y la nota «Tomado por {nombre} de {local}». No admite `customer_id`,
+  que es de la agenda del local propio. Sin la regla, 422 en `restaurant_slug`.
+- **La mesa se libera cuando ya no queda nada de nadie.** Cobrar lo de un local
+  cierra sus pedidos; el código y la ocupación siguen mientras otro local tenga
+  algo abierto, porque `cerrarSiSinPedidos` y `liberarMesaSiProcede` miran la
+  mesa entera. Al crear un pedido, `OrderService` marca ocupada también una mesa
+  del lote (antes solo las de `restaurant_id` propio, y las compartidas nunca).
+
+Cubierto por `tests/Feature/PlazoletaPedidosTest.php`.
 
 ## WebSockets (Reverb)
 
@@ -664,13 +701,13 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **491 tests, 2025 aserciones**
+Los 26 controladores están implementados. Cobertura: **502 tests, 2089 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
 |---|---|
 | Migraciones (46), modelos (30), seeders | ✅ |
-| Plazoleta, fases 1 y 2: cuentas, código, locales, mesas y sala compartidas | ✅ |
+| Plazoleta, fases 1 a 3: cuentas, código, mesas y sala compartidas, carta del lote y pedidos por local | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
 | Código de mesa, llamar al mesero y pedir la cuenta | ✅ |
@@ -682,7 +719,6 @@ Los 25 controladores están implementados. Cobertura: **491 tests, 2025 asercion
 | Caja por turno con cierre ciego | ✅ |
 | Carga de la cocina y menú exprés | ✅ |
 | Dividir un plato compartido | ✅ |
-| Sala compartida de la plazoleta en cada local (fase 2) | ✅ |
 | Recuperar la contraseña por correo | ✅ falta configurar el SMTP real |
 | Propina voluntaria al cobrar | ✅ |
 | Pagos y cierre de pedido (`OrderService`) | ✅ |
