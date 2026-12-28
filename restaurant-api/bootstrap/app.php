@@ -13,6 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Desplegado, las peticiones llegan por Traefik y nginx: sin esto
+        // Laravel vería http y la IP del proxy en vez de las del cliente.
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'sanctum'          => \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
             // El rol se resuelve contra la columna users.role, no contra spatie/permission

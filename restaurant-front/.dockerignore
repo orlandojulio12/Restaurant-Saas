@@ -1,0 +1,6 @@
+node_modules
+dist
+# El .env local apunta Reverb a 127.0.0.1:8080; en el servidor eso rompería el
+# tiempo real, así que no entra en la imagen.
+.env
+.env.*

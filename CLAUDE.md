@@ -126,11 +126,28 @@ pero todavía no se aplican.
 Backend y panel completos y verificados de punta a punta. **407 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
+### Despliegue
+
+`docker-compose.yml` en la raíz levanta todo: `web` (panel compilado + nginx,
+que reenvía `/api`, `/storage` y el WebSocket `/app/`), `api` (FrankenPHP),
+`reverb`, `worker`, `scheduler` y `db` (MySQL 8.4). Solo `web` necesita dominio.
+Las variables están en `.env.deploy.example`; en Dokploy van en la pestaña
+Environment del servicio Compose.
+
+- **La API migra al arrancar**, y con `SEED_DEMO=true` siembra la demo solo si
+  no hay usuarios. Los otros tres contenedores comparten imagen pero no migran.
+- **El panel no lleva host ni puerto de Reverb dentro**: sin `VITE_REVERB_*` en
+  el build, `lib/tiempoReal.ts` toma los de la página, porque nginx reenvía el
+  WebSocket por el mismo dominio. Solo la clave pública entra en la imagen.
+- Ningún servicio publica puertos en el servidor; Traefik entra por la red de
+  Dokploy. El servidor de QA aloja otros proyectos.
+- Migrar, revertir y volver a migrar contra MySQL 8.4 está verificado, igual que
+  un pedido llegando a la cocina por WebSocket a través de nginx.
+
 ### Antes de producción
 
-- **Supervisar el worker y el cron.** Hace falta Supervisor o systemd que reinicie
-  `queue:work`, y una entrada de cron que ejecute `php artisan schedule:run` cada
-  minuto para el resumen diario y el vencimiento de suscripciones.
+- **El worker y el cron ya van en el compose** (`restart: unless-stopped`). Fuera
+  de Docker haría falta Supervisor o systemd para `queue:work` y `schedule:work`.
 - **Recuperación de contraseña.** Hoy solo un admin puede cambiar la de un
   empleado. Falta el flujo por correo, y con él configurar el envío real:
   `MAIL_MAILER` apunta al log.

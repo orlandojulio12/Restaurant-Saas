@@ -1,0 +1,2 @@
+# Los scripts del contenedor se ejecutan en Linux: con CRLF fallan con "not found".
+*.sh text eol=lf
