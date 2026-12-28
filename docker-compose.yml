@@ -1,0 +1,124 @@
+# Despliegue completo (pensado para Dokploy, sirve igual con `docker compose up`).
+#
+#   web        panel compilado + nginx; reenvía /api, /storage y el WebSocket.
+#              Es el único servicio que necesita dominio.
+#   api        Laravel. Migra al arrancar (y siembra la demo si la base está vacía).
+#   reverb     WebSockets.
+#   worker     queue:work. Sin él no se emite ningún evento en tiempo real.
+#   scheduler  schedule:work: resumen diario y vencimiento de suscripciones.
+#   db         MySQL 8.
+#
+# Las variables (${...}) se ponen en la pestaña Environment de Dokploy;
+# ver .env.deploy.example.
+#
+# Ningún servicio publica puertos en el servidor: Traefik entra por la red de
+# Dokploy y el resto se habla por la red interna. Así no choca con otros proyectos.
+
+x-laravel: &laravel
+  build:
+    context: ./restaurant-api
+  restart: unless-stopped
+  # La imagen de FrankenPHP trae un healthcheck de su servidor web, que en
+  # reverb, worker y scheduler no corre: los marcaría enfermos sin estarlo.
+  # La API define el suyo.
+  healthcheck:
+    disable: true
+  depends_on:
+    db:
+      condition: service_healthy
+  environment: &laravel-env
+    APP_NAME: "Restaurante Dinámico"
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY}
+    APP_URL: ${APP_URL}
+    FRONTEND_URL: ${APP_URL}
+    APP_LOCALE: es
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: warning
+    DB_CONNECTION: mysql
+    DB_HOST: db
+    DB_PORT: "3306"
+    DB_DATABASE: restaurante
+    DB_USERNAME: restaurante
+    DB_PASSWORD: ${DB_PASSWORD}
+    SESSION_DRIVER: file
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    FILESYSTEM_DISK: local
+    BROADCAST_CONNECTION: reverb
+    REVERB_APP_ID: ${REVERB_APP_ID}
+    REVERB_APP_KEY: ${REVERB_APP_KEY}
+    REVERB_APP_SECRET: ${REVERB_APP_SECRET}
+    # Laravel publica los eventos en Reverb por la red interna.
+    REVERB_HOST: reverb
+    REVERB_PORT: "8080"
+    REVERB_SCHEME: http
+    REVERB_SERVER_HOST: 0.0.0.0
+    REVERB_SERVER_PORT: "8080"
+    MAIL_MAILER: log
+    WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+    WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
+    WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+  volumes:
+    - storage:/app/storage/app
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: restaurante
+      MYSQL_USER: restaurante
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      TZ: UTC
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  api:
+    <<: *laravel
+    environment:
+      <<: *laravel-env
+      RUN_MIGRATIONS: "true"
+      SEED_DEMO: ${SEED_DEMO:-true}
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  reverb:
+    <<: *laravel
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+
+  worker:
+    <<: *laravel
+    command: ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--max-time=3600"]
+
+  scheduler:
+    <<: *laravel
+    command: ["php", "artisan", "schedule:work"]
+
+  web:
+    build:
+      context: ./restaurant-front
+      args:
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      reverb:
+        condition: service_started
+
+volumes:
+  db-data:
+  storage:

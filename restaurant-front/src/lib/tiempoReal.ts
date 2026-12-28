@@ -27,13 +27,20 @@ export function conectar(): Echo<'reverb'> {
 
   window.Pusher = Pusher
 
+  // En desarrollo Reverb escucha aparte (el .env lo apunta a 127.0.0.1:8080).
+  // Desplegado no hay .env: el WebSocket va por el mismo dominio y puerto que
+  // la página y nginx lo reenvía, así que se toman de window.location.
+  const enPagina = window.location
+  const tls = (import.meta.env.VITE_REVERB_SCHEME || enPagina.protocol.replace(':', '')) === 'https'
+  const puerto = Number(import.meta.env.VITE_REVERB_PORT || enPagina.port || (tls ? 443 : 80))
+
   echo = new Echo({
     broadcaster: 'reverb',
-    key: import.meta.env.VITE_REVERB_APP_KEY ?? 'restaurant-key-local',
-    wsHost: import.meta.env.VITE_REVERB_HOST ?? window.location.hostname,
-    wsPort: Number(import.meta.env.VITE_REVERB_PORT ?? 8080),
-    wssPort: Number(import.meta.env.VITE_REVERB_PORT ?? 8080),
-    forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'http') === 'https',
+    key: import.meta.env.VITE_REVERB_APP_KEY || 'restaurant-key-local',
+    wsHost: import.meta.env.VITE_REVERB_HOST || enPagina.hostname,
+    wsPort: puerto,
+    wssPort: puerto,
+    forceTLS: tls,
     enabledTransports: ['ws', 'wss'],
     authEndpoint: '/api/broadcasting/auth',
     auth: {
