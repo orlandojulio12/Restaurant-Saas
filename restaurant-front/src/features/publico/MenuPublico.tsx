@@ -88,7 +88,14 @@ type RondaMesa = {
   diner_name: string | null
   total: string
   created_at: string
-  items: { name: string; quantity: number; subtotal: string; additionals: string[] }[]
+  items: {
+    product_id: number | null
+    additional_ids: number[]
+    name: string
+    quantity: number
+    subtotal: string
+    additionals: string[]
+  }[]
 }
 /** Lo que le toca a un comensal. `diner_name` nulo = los pedidos sin nombre. */
 type ComensalPub = {
@@ -359,6 +366,11 @@ export default function MenuPublico() {
   )
   const unidades = carrito.reduce((s, l) => s + l.cantidad, 0)
 
+  const productosPorId = useMemo(
+    () => new Map((data?.categories ?? []).flatMap((c) => c.products).map((p) => [p.id, p])),
+    [data],
+  )
+
   function agregar(
     producto: ProductoPub,
     adicionales: AdicionalPub[],
@@ -379,6 +391,29 @@ export default function MenuPublico() {
 
     setConfigurando(null)
     setAviso((a) => ({ id: (a?.id ?? 0) + 1, texto: producto.name }))
+  }
+
+  /**
+   * «Pedir igual»: lo que pidió otro de la mesa, con sus mismos adicionales.
+   * Se busca en la carta de hoy, no se reconstruye del pedido: un plato
+   * retirado no se ofrece, y si un adicional ya no está se abre la hoja del
+   * producto para elegir en vez de mandar algo distinto sin avisar.
+   */
+  function pedirIgual(productoId: number, adicionalIds: number[]) {
+    const producto = productosPorId.get(productoId)
+    if (!producto) return
+
+    const disponibles = producto.additional_groups.flatMap((g) => g.additionals)
+    const adicionales = disponibles.filter((a) => adicionalIds.includes(a.id))
+
+    if (adicionales.length !== adicionalIds.length) {
+      setHoja(null)
+      setConfigurando(producto)
+      return
+    }
+
+    agregar(producto, adicionales, '', 1)
+    setHoja('carrito')
   }
 
   if (isLoading) return <Cargando />
@@ -587,6 +622,8 @@ export default function MenuPublico() {
       {hoja === 'comanda' && !sesion.falta && (
         <HojaComanda
           rondas={rondas}
+          puedePedir={(id) => id !== null && productosPorId.has(id) && !sinMesa}
+          onPedirIgual={pedirIgual}
           comensales={mesa?.diners ?? []}
           yo={nombre}
           total={mesa?.total ?? 0}
@@ -1126,6 +1163,8 @@ function Reparto({
 
 function HojaComanda({
   rondas,
+  puedePedir,
+  onPedirIgual,
   comensales,
   yo,
   total,
@@ -1137,6 +1176,9 @@ function HojaComanda({
   onCerrar,
 }: {
   rondas: RondaMesa[]
+  /** Si el plato se sigue vendiendo hoy: solo entonces se ofrece «Pedir igual». */
+  puedePedir: (productoId: number | null) => boolean
+  onPedirIgual: (productoId: number, adicionalIds: number[]) => void
   comensales: ComensalPub[]
   yo: string
   total: number
@@ -1228,6 +1270,15 @@ function HojaComanda({
                         <span className="cifras shrink-0 text-piedra-600">
                           {dinero(item.subtotal, moneda)}
                         </span>
+                        {puedePedir(item.product_id) && (
+                          <button
+                            onClick={() => onPedirIgual(item.product_id as number, item.additional_ids)}
+                            aria-label={`Pedir igual: ${item.name}`}
+                            className="-my-3 -mr-2 flex min-h-11 shrink-0 items-center rounded-full px-2 text-sm font-semibold text-marca-800 underline underline-offset-4"
+                          >
+                            Igual
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -98,6 +98,18 @@ class RepartoCuentaTest extends TestCase
         $this->assertSame(50000, $json[1]['total']);
     }
 
+    public function test_cada_linea_dice_que_producto_es_para_pedir_igual(): void
+    {
+        $this->pedido('Ana', 25000);
+
+        // «Pedir igual» lo busca en la carta por este id; sin él solo
+        // tendría el nombre, que cambia si el restaurante edita el plato.
+        $this->getJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}")
+            ->assertOk()
+            ->assertJsonPath('orders.0.items.0.product_id', $this->producto->id)
+            ->assertJsonPath('orders.0.items.0.additional_ids', []);
+    }
+
     public function test_el_mismo_nombre_escrito_distinto_es_la_misma_persona(): void
     {
         $this->pedido('Ana', 25000);

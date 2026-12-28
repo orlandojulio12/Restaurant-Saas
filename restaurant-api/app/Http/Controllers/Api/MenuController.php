@@ -212,6 +212,10 @@ class MenuController extends Controller
                 'total'      => $pedido->total,
                 'created_at' => $pedido->created_at,
                 'items'      => $pedido->items->map(fn($item) => [
+                    // Para «Pedir igual»: la carta lo busca en lo que hoy se
+                    // vende, así que un plato retirado simplemente no lo ofrece.
+                    'product_id'     => $item->product_id,
+                    'additional_ids' => $item->additionals->pluck('additional_id')->filter()->values(),
                     'name'        => $item->product_name,
                     'quantity'    => $item->quantity,
                     'subtotal'    => $item->subtotal,
