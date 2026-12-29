@@ -69,6 +69,7 @@ export type Plan = {
   has_inventory: boolean
   has_reports: boolean
   has_financials: boolean
+  has_menu_import: boolean
 }
 
 export type Usuario = {
@@ -336,6 +337,7 @@ export type PlanPublico = {
   has_inventory: boolean
   has_reports: boolean
   has_financials: boolean
+  has_menu_import: boolean
   is_active: boolean
 }
 
@@ -477,3 +479,26 @@ export type PagoDePlataforma = PagoDeCuenta & {
 }
 
 export type PlanDePlataforma = PlanPublico & { protected: boolean }
+
+/** Carta desde foto: cuántas lecturas quedan este mes. */
+export type UsoCartaFoto = {
+  available: boolean
+  limit: number
+  used: number
+  remaining: number
+}
+
+/** Lo que devolvió Claude, tal como lo manda `POST /menu-import/read`. */
+export type BorradorCarta = {
+  name: string
+  /** Ya hay una categoría con ese nombre: los platos van a ella. */
+  exists: boolean
+  products: {
+    name: string
+    description: string | null
+    /** null si no se leía en la foto. */
+    price: number | null
+    /** Ya hay un plato con ese nombre en la carta. */
+    exists: boolean
+  }[]
+}[]

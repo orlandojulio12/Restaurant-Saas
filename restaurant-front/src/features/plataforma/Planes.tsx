@@ -9,7 +9,7 @@ import { Encabezado, Etiqueta } from './piezas'
 import { TIPO_CUENTA, pesos } from './formato'
 
 type Limite = 'max_tables' | 'max_products' | 'max_daily_orders' | 'max_locals' | 'max_shared_tables'
-type Funcion = 'has_inventory' | 'has_reports' | 'has_financials' | 'has_whatsapp'
+type Funcion = 'has_inventory' | 'has_reports' | 'has_financials' | 'has_menu_import' | 'has_whatsapp'
 
 const LIMITES: Record<AudienciaPlan, [Limite, string][]> = {
   restaurant: [
@@ -27,6 +27,7 @@ const FUNCIONES: [Funcion, string][] = [
   ['has_inventory', 'Inventario'],
   ['has_reports', 'Reportes'],
   ['has_financials', 'Finanzas'],
+  ['has_menu_import', 'Carta desde foto'],
   ['has_whatsapp', 'Bot de WhatsApp'],
 ]
 
@@ -114,6 +115,7 @@ function Editor({ plan, audiencia, onCerrar }: { plan: PlanDePlataforma | null; 
       has_inventory: false,
       has_reports: false,
       has_financials: false,
+      has_menu_import: false,
       has_whatsapp: false,
       is_active: true,
     },

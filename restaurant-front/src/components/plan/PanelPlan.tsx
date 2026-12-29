@@ -475,6 +475,7 @@ function incluye(p: PlanPublico): string[] {
     ...(p.has_inventory ? ['Inventario por ingredientes'] : []),
     ...(p.has_reports ? ['Reportes de ventas'] : []),
     ...(p.has_financials ? ['Módulo financiero'] : []),
+    ...(p.has_menu_import ? ['Carta desde una foto'] : []),
   ]
 }
 

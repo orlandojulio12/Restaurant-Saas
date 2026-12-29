@@ -17,7 +17,7 @@ type ContextoSesion = {
   /** ¿El rol actual está entre los permitidos? */
   puede: (roles: Rol[]) => boolean
   /** ¿El plan incluye este módulo? */
-  tienePlan: (modulo: 'whatsapp' | 'inventory' | 'reports' | 'financials') => boolean
+  tienePlan: (modulo: 'whatsapp' | 'inventory' | 'reports' | 'financials' | 'menu_import') => boolean
 }
 
 const Contexto = createContext<ContextoSesion | null>(null)
@@ -74,6 +74,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
           inventory: plan.has_inventory,
           reports: plan.has_reports,
           financials: plan.has_financials,
+          // Una sesión guardada antes de que existiera la función no lo trae.
+          menu_import: plan.has_menu_import ?? false,
         }[modulo]
       },
     }),

@@ -17,15 +17,15 @@ restaurant-api/
     │   ├── Console/Commands/ GenerateDailySummaries.php
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
-    │   │   ├── Controllers/Api/  26 controladores
+    │   │   ├── Controllers/Api/  27 controladores
     │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, PlatformScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
-    │   ├── Models/           30 modelos
-    │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
-    ├── database/migrations/  46 migraciones
+    │   ├── Models/           31 modelos
+    │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, Carta, …
+    ├── database/migrations/  47 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        50 archivos en Feature · 502 tests en total
+    ├── tests/Feature/        51 archivos en Feature · 517 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -602,6 +602,42 @@ sin tocar sus consultas, la cocina no ve nada nuevo y el cobro por `order_ids`
 sigue igual. Un precio entero se parte en enteros y el sobrante va a la original.
 Solo mesa, confirmado, sin cobrar y una vez por línea.
 
+## Carta desde foto (Claude)
+
+Solo admin y solo con `plans.has_menu_import` (Pro; la migración lo enciende en
+el plan `pro` porque el sembrado no toca planes que ya existen).
+`CartaFotoController`:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /menu-import` | `available` (hay clave), `limit`, `used`, `remaining` del mes |
+| `POST /menu-import/read` | `photo` (jpg/png/webp, 10 MB) → `{categories, usage}`; **no crea nada** |
+| `POST /menu-import` | crea el borrador revisado; reutiliza categorías con el mismo nombre |
+
+- **Leer y guardar van separados a propósito**: la IA se equivoca a veces con
+  los precios, y un precio mal leído que entra solo a la carta lo cobra la caja.
+  Guardar exige precio en cada plato y respeta el cupo `max_products` del plan
+  (403 con `resource: products`).
+- **Lo paga la plataforma por uso.** `Services/Carta/LectorClaude` llama a la
+  API de Claude con el SDK oficial (`anthropic-ai/sdk`), modelo
+  `ANTHROPIC_MENU_MODEL` (`claude-opus-5-6`), salidas estructuradas
+  (`output_config.format` con esquema JSON), esfuerzo `medium` y
+  `fallbacks: 'default'`. Solo `end_turn` trae JSON válido: `refusal`,
+  `schema_enforcement_failed` y `max_tokens` se descartan. Cuesta unos USD 0,15
+  por foto.
+- **Tope mensual por restaurante** (`MENU_IMPORT_MONTHLY_LIMIT`, 10), contado en
+  `menu_imports` con el mes **del restaurante**. Cuenta toda lectura que gastó
+  tokens, acierte o no; un fallo de la API antes de leer no cuenta.
+- La foto se reduce a 1568 px de lado largo antes de mandarla: más no lee mejor
+  y cuesta más. La respuesta marca `exists` en las categorías y platos que ya
+  están, para no duplicarlos sin querer.
+- **Tarda.** Una carta larga puede pasar del minuto: el controlador sube
+  `set_time_limit` a 200 s y nginx tiene una `location` propia con 200 s.
+- Sin `ANTHROPIC_API_KEY`, `available` es falso y leer da 503
+  `no_configurada`. Los tests no hablan con Anthropic: `LeeCartas` es una
+  interfaz (`CartaFotoTest` usa un lector falso, `LectorClaudeTest` el real con
+  HTTP simulado).
+
 ## Sugerencias en el carrito
 
 `products.is_suggested` lo marca el dueño; la carta pública lo expone y los
@@ -701,12 +737,12 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 26 controladores están implementados. Cobertura: **502 tests, 2089 aserciones**
+Los 27 controladores están implementados. Cobertura: **517 tests, 2170 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
 |---|---|
-| Migraciones (46), modelos (30), seeders | ✅ |
+| Migraciones (47), modelos (31), seeders | ✅ |
 | Plazoleta, fases 1 a 3: cuentas, código, mesas y sala compartidas, carta del lote y pedidos por local | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
@@ -719,6 +755,7 @@ Los 26 controladores están implementados. Cobertura: **502 tests, 2089 asercion
 | Caja por turno con cierre ciego | ✅ |
 | Carga de la cocina y menú exprés | ✅ |
 | Dividir un plato compartido | ✅ |
+| Carta desde foto con Claude (Pro, tope mensual) | ✅ con HTTP simulado; falta la clave real |
 | Recuperar la contraseña por correo | ✅ falta configurar el SMTP real |
 | Propina voluntaria al cobrar | ✅ |
 | Pagos y cierre de pedido (`OrderService`) | ✅ |
@@ -744,6 +781,9 @@ Decidido con el cliente; el orden refleja lo que bloquea de verdad.
   de suscripciones. Es el punto de fallo más silencioso de todo el sistema.
 - **Imágenes en disco local.** Van por `storage:link`. Sirve en Hostinger con una
   sola instancia; con varias hay que mover el disco a S3 o equivalente.
+- **Clave de Claude para la carta desde foto.** Sin `ANTHROPIC_API_KEY` la
+  función sale como no activada. Nunca se ha probado contra la API real: la
+  primera foto de verdad es la prueba.
 - **Credenciales de WhatsApp.** El bot está construido y probado con `Http::fake`,
   pero nunca habló con Meta. Hace falta cuenta de WhatsApp Business, un número
   dedicado y exponer el webhook por HTTPS para el handshake.

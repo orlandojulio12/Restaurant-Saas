@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Plataforma\PlanController as PlataformaPlanControll
 use App\Http\Controllers\Api\Plataforma\ResumenController as PlataformaResumenController;
 use App\Http\Controllers\Api\Plataforma\SolicitudController as PlataformaSolicitudController;
 use App\Http\Controllers\Api\TableController;
+use App\Http\Controllers\Api\CartaFotoController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductIngredientController;
@@ -262,5 +263,13 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
 
         Route::apiResource('users', UserController::class);
         Route::apiResource('zones', ZoneController::class);
+
+        // Carta desde foto (solo Pro): leer devuelve un borrador, guardar lo crea.
+        Route::middleware('plan.feature:menu_import')->group(function () {
+            Route::get('/menu-import', [CartaFotoController::class, 'show']);
+            Route::post('/menu-import/read', [CartaFotoController::class, 'read'])
+                ->middleware('throttle:6,1,carta-foto');
+            Route::post('/menu-import', [CartaFotoController::class, 'store']);
+        });
     });
 });

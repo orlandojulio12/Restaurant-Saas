@@ -1,5 +1,7 @@
 import { api } from './client'
 import type {
+  BorradorCarta,
+  UsoCartaFoto,
   EstadoDePlan,
   SolicitudPlan,
   Mesa,
@@ -9,6 +11,30 @@ import type {
   Paginado,
   Producto,
 } from './tipos'
+
+/** Carta desde foto: leer devuelve un borrador; guardar crea lo revisado. */
+export const gestionCartaFoto = {
+  uso: async () => (await api.get<UsoCartaFoto>('/menu-import')).data,
+
+  leer: async (foto: Blob) => {
+    const cuerpo = new FormData()
+    cuerpo.append('photo', foto, 'carta.jpg')
+
+    // Claude tarda: una carta larga puede pasar del minuto.
+    return (
+      await api.post<{ categories: BorradorCarta; usage: UsoCartaFoto }>('/menu-import/read', cuerpo, {
+        timeout: 180_000,
+      })
+    ).data
+  },
+
+  guardar: async (categorias: { name: string; products: { name: string; description: string | null; price: number }[] }[]) =>
+    (
+      await api.post<{ categories_created: number; products_created: number }>('/menu-import', {
+        categories: categorias,
+      })
+    ).data,
+}
 
 /** Menú: categorías, productos y grupos de adicionales. */
 export const gestionMenu = {
@@ -288,6 +314,7 @@ export type Ajustes = {
     has_inventory: boolean
     has_reports: boolean
     has_financials: boolean
+    has_menu_import: boolean
   }
   settings: {
     mode: string

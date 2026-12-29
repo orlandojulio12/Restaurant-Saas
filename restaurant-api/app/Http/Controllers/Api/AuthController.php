@@ -238,6 +238,7 @@ class AuthController extends Controller
                     'has_inventory'  => (bool) $user->restaurant->plan->has_inventory,
                     'has_reports'    => (bool) $user->restaurant->plan->has_reports,
                     'has_financials' => (bool) $user->restaurant->plan->has_financials,
+                    'has_menu_import' => (bool) $user->restaurant->plan->has_menu_import,
                 ],
             ],
         ];

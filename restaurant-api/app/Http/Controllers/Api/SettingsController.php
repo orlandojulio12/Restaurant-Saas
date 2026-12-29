@@ -208,6 +208,7 @@ class SettingsController extends Controller
                 'has_inventory'  => (bool) $restaurant->plan?->has_inventory,
                 'has_reports'    => (bool) $restaurant->plan?->has_reports,
                 'has_financials' => (bool) $restaurant->plan?->has_financials,
+                'has_menu_import' => (bool) $restaurant->plan?->has_menu_import,
             ],
             'settings' => $this->settings($restaurant),
         ];

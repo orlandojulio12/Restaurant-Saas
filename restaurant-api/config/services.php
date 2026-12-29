@@ -41,4 +41,12 @@ return [
         'verify_token' => env('WHATSAPP_VERIFY_TOKEN', 'restaurant-verify-token'),
     ],
 
+    // Carta desde foto. Lo paga la plataforma por uso; sin clave la función
+    // se apaga sola en el panel.
+    'anthropic' => [
+        'key'         => env('ANTHROPIC_API_KEY'),
+        'menu_model'  => env('ANTHROPIC_MENU_MODEL', 'claude-opus-5-6'),
+        'menu_monthly_limit' => (int) env('MENU_IMPORT_MONTHLY_LIMIT', 10),
+    ],
+
 ];

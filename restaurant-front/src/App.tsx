@@ -20,6 +20,7 @@ const Restablecer = lazy(() => import('./features/auth/Restablecer'))
 const Cocina = lazy(() => import('./features/cocina/Cocina'))
 const Inventario = lazy(() => import('./features/inventario/Inventario'))
 const Menu = lazy(() => import('./features/menu/Menu'))
+const CartaDesdeFoto = lazy(() => import('./features/menu/CartaDesdeFoto'))
 const Mesas = lazy(() => import('./features/mesas/Mesas'))
 const Finanzas = lazy(() => import('./features/finanzas/Finanzas'))
 const Inicio = lazy(() => import('./features/inicio/Inicio'))
@@ -75,6 +76,7 @@ export default function App() {
             <Route path="/pedidos/:id/cobrar" element={<Cobrar />} />
             <Route path="/cocina" element={<Cocina />} />
             <Route path="/menu" element={<Menu />} />
+            <Route path="/menu/desde-foto" element={<CartaDesdeFoto />} />
             <Route path="/inventario" element={<Inventario />} />
             <Route path="/reportes" element={<Reportes />} />
             <Route path="/finanzas" element={<Finanzas />} />

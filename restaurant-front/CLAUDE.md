@@ -326,6 +326,24 @@ mes en dinero en la cabecera.
   modo sin internet: el carrito de la carta ya vive en `localStorage` y se envía
   al volver la señal.
 
+## Carta desde foto (`features/menu/CartaDesdeFoto.tsx`)
+
+`/menu/desde-foto`, enlazada desde Menú. Sin el plan (`tienePlan('menu_import')`)
+explica que es de Pro y manda a Ajustes › Plan, en vez de esconderse. Con él:
+subir la foto, esperar (puede pasar del minuto: la llamada lleva 180 s de
+`timeout`) y revisar un borrador editable antes de «Guardar».
+
+- **La foto se reduce en el móvil** a 2000 px antes de subirla; si el navegador
+  no puede, va tal cual.
+- **Varias páginas suman al mismo borrador**, juntando las secciones con el
+  mismo nombre.
+- **Lo que ya está en la carta sale sin marcar**, y un plato marcado sin precio
+  no deja guardar.
+- **El precio solo admite cifras.** El dinero va sin decimales en toda la app, y
+  «9.500» leído como número eran nueve pesos y medio: se encontró probándolo.
+- Desmarcado se nota por el fondo, no por opacidad: con `opacity-60` el texto
+  bajaba de AA.
+
 ## La carta: sugerencias y lo de la última vez
 
 «¿Algo más?» en el carrito ofrece hasta cuatro productos con `is_suggested` que no

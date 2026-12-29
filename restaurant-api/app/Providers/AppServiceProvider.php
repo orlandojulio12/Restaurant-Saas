@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Carta\LectorClaude;
+use App\Services\Carta\LeeCartas;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Tag;
@@ -41,11 +43,15 @@ class AppServiceProvider extends ServiceProvider
         'User'              => 'Personal del restaurante. Solo administradores.',
         'Whatsapp'          => 'Webhook del bot de pedidos por WhatsApp.',
         'Broadcast'         => 'Autorización de los canales privados de WebSocket.',
+        'CartaFoto'         => 'Carta desde foto: leer la carta con IA y guardar el borrador revisado.',
     ];
 
     public function register(): void
     {
-        //
+        $this->app->bind(LeeCartas::class, fn() => new LectorClaude(
+            config('services.anthropic.key'),
+            config('services.anthropic.menu_model'),
+        ));
     }
 
     public function boot(): void

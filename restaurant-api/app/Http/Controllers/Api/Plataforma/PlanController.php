@@ -79,6 +79,7 @@ class PlanController extends Controller
             'has_inventory'     => ['sometimes', 'boolean'],
             'has_reports'       => ['sometimes', 'boolean'],
             'has_financials'    => ['sometimes', 'boolean'],
+            'has_menu_import'   => ['sometimes', 'boolean'],
             'is_active'         => ['sometimes', 'boolean'],
         ];
     }

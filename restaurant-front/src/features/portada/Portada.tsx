@@ -116,6 +116,7 @@ function aTarjeta(p: PlanPublico, destacado: boolean): Tarjeta {
       p.has_inventory ? 'Inventario' : null,
       p.has_financials ? 'Finanzas' : null,
       p.has_reports ? 'Reportes' : null,
+      p.has_menu_import ? 'Carta desde una foto' : null,
     ].filter((x): x is string => Boolean(x)),
   }
 }
