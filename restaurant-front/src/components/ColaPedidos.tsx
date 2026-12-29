@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { AxiosError } from 'axios'
 import { interpretarError } from '../api/client'
 import { useColaPedidos } from '../lib/colaPedidos'
 import { dinero } from '../lib/formato'
@@ -50,7 +51,7 @@ export default function ColaPedidos() {
         >
           <p className="min-w-0 flex-1 py-1">
             <span className="font-semibold">No se envió el pedido de {m.state.variables?.resumen.destino}.</span>{' '}
-            {interpretarError(m.state.error).mensaje} Si hace falta, tómalo de nuevo.
+            {motivo(m.state.error)}
           </p>
           <button
             onClick={() => clienteQuery.getMutationCache().remove(m)}
@@ -62,4 +63,19 @@ export default function ColaPedidos() {
       ))}
     </div>
   )
+}
+
+/**
+ * Por qué no salió. Un agotado se dice con lo que hay que hacer: aquí no hay
+ * carrito que corregir, así que se toma otra vez sin eso.
+ */
+function motivo(error: unknown): string {
+  const datos = error instanceof AxiosError ? (error.response?.data as Record<string, unknown> | undefined) : undefined
+
+  if (datos?.error === 'agotado') {
+    const agotados = [...((datos.products as string[]) ?? []), ...((datos.additionals as string[]) ?? [])]
+    return `Se agotó ${agotados.join(', ')}. Tómalo de nuevo sin eso.`
+  }
+
+  return `${interpretarError(error).mensaje} Si hace falta, tómalo de nuevo.`
 }

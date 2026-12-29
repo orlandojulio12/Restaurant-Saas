@@ -54,3 +54,12 @@ if (typeof window !== 'undefined') {
     sonda = null
   })
 }
+
+/** 422 `agotado`: un plato u opción se acabó desde que se cargó la carta. */
+export function esAgotado(error: unknown): boolean {
+  return (
+    error instanceof AxiosError &&
+    error.response?.status === 422 &&
+    (error.response.data as { error?: string } | undefined)?.error === 'agotado'
+  )
+}

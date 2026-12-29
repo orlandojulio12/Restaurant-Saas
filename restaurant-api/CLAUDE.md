@@ -25,7 +25,7 @@ restaurant-api/
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, Carta, …
     ├── database/migrations/  48 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        52 archivos en Feature · 521 tests en total
+    ├── tests/Feature/        53 archivos en Feature · 525 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -407,9 +407,14 @@ es pedir otra vez) y, si dos reintentos chocan en el índice, el perdedor
 devuelve el del ganador. El mismo UUID en otro restaurante es otro pedido.
 Cubierto por `tests/Feature/PedidoSinConexionTest.php`.
 
-**El alta del personal no comprueba `is_available`** (solo que el plato sea del
-local): el panel ya no deja elegir uno agotado, pero un pedido que esperó en
-cola puede llegar con un plato que se agotó mientras tanto.
+**Lo agotado no entra**, venga de donde venga. `validarPedido`, común a las tres
+altas (panel, QR y lote), rechaza platos y opciones con `is_available` falso:
+422 `agotado` con `products` y `additionals` por nombre («Se agotó Tres Leches.
+Quítalo del pedido y vuelve a enviarlo.»). El panel y la carta ya los esconden,
+pero un pedido que esperó en la cola sin señal, o un carrito guardado en el
+móvil desde antes, puede traerlos. Un pedido ya recibido (mismo `client_uuid`)
+se devuelve aunque el plato se agote después. Cubierto por
+`tests/Feature/PlatosAgotadosTest.php`.
 
 ## Tipos de pedido
 
@@ -753,7 +758,7 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 27 controladores están implementados. Cobertura: **521 tests, 2184 aserciones**
+Los 27 controladores están implementados. Cobertura: **525 tests, 2200 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
@@ -763,6 +768,7 @@ Los 27 controladores están implementados. Cobertura: **521 tests, 2184 asercion
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
 | Pedidos sin conexión sin duplicar (`client_uuid`) | ✅ |
+| Rechazo de platos y opciones agotados en las tres altas | ✅ |
 | Código de mesa, llamar al mesero y pedir la cuenta | ✅ |
 | Menú: categorías, productos (con imagen), grupos de adicionales, zonas | ✅ |
 | Clientes, usuarios, configuración | ✅ |

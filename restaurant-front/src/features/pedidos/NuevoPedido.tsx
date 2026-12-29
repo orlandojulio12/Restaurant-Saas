@@ -12,6 +12,7 @@ import {
 import type { Adicional, Categoria, Pedido, Producto, TipoPedido } from '../../api/tipos'
 import { CLAVE_COLA, nuevoUuid, type PedidoEnCola } from '../../lib/colaPedidos'
 import { useEnLinea } from '../../lib/useEnLinea'
+import { esAgotado } from '../../lib/conexion'
 import { publico } from '../publico/clientePublico'
 import { dinero, TIPOS } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
@@ -144,6 +145,11 @@ export default function NuevoPedido() {
         // Se muestra aquí con el carrito a mano para corregirlo: no hace falta
         // que además quede en la lista de «no se pudieron enviar».
         setError(interpretarError(e).mensaje)
+        // Que el plato salga «Agotado» en la carta del panel.
+        if (esAgotado(e)) {
+          clienteQuery.invalidateQueries({ queryKey: ['productos'] })
+          clienteQuery.invalidateQueries({ queryKey: ['carta-ajena'] })
+        }
         clienteQuery
           .getMutationCache()
           .findAll({ mutationKey: CLAVE_COLA, predicate: (m) => m.state.variables === pedido })

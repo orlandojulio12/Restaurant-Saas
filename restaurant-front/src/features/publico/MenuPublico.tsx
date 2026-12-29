@@ -10,6 +10,7 @@ import { variablesDeCarta } from '../../lib/paleta'
 import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
 import { BotonesAviso, CodigoCompartir } from './AvisosMesa'
 import { falloDeMesa, publico, textoDeFallo } from './clientePublico'
+import { esAgotado } from '../../lib/conexion'
 import CodigoMesa from './CodigoMesa'
 import { useCodigoMesa } from './useCodigoMesa'
 
@@ -410,6 +411,9 @@ export default function MenuPublico({ lote }: { lote?: CartaDelLote } = {}) {
       cliente.invalidateQueries({ queryKey: ['estado-mesa', base, codigoMesa] })
     },
     onError: (error) => {
+      // Algo del carrito se agotó desde que se cargó la carta: se recarga para
+      // que salga marcado y el comensal vea qué quitar.
+      if (esAgotado(error)) cliente.invalidateQueries({ queryKey: ['menu-publico'] })
       if (falloDeMesa(error).tipo !== 'codigo') return
       sesion.rechazar(codigo)
       setHoja('codigo')

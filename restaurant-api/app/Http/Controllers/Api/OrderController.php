@@ -6,6 +6,7 @@ use App\Events\OrderStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Services\CargaCocina;
 use App\Http\Resources\OrderResource;
+use App\Models\Additional;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\FoodCourt;
@@ -432,10 +433,6 @@ class OrderController extends Controller
         return response()->json(['orders' => OrderResource::collection($pedidos)], 201);
     }
 
-    /**
-     * Una carta cargada antes de encender el menú exprés todavía muestra los
-     * platos lentos: se rechazan aquí, que es donde manda.
-     */
     /** El pedido que ya llegó con ese identificador del dispositivo, si hay. */
     private function pedidoYaRecibido(?string $clientUuid, int $restaurantId): ?Order
     {
@@ -448,6 +445,10 @@ class OrderController extends Controller
         return $order?->load(['items.additionals', 'table', 'customer', 'user']);
     }
 
+    /**
+     * Una carta cargada antes de encender el menú exprés todavía muestra los
+     * platos lentos: se rechazan aquí, que es donde manda.
+     */
     private function rechazoExpreso(array $data, int $restaurantId, ?string $local = null): ?JsonResponse
     {
         if (($expreso = app(CargaCocina::class)->limiteExpreso($restaurantId)) === null) {
@@ -493,7 +494,41 @@ class OrderController extends Controller
             return response()->json(['message' => 'Uno o más productos no pertenecen a este restaurante.'], 422);
         }
 
-        return null;
+        return $this->rechazoAgotados($data, $restaurantId);
+    }
+
+    /**
+     * Lo que se agotó después de cargar la carta. El panel y la carta ya no
+     * dejan elegirlo, pero un pedido puede llegar con ello: el que esperó en la
+     * cola sin señal, o el carrito de la carta guardado en el móvil desde antes.
+     * Va para las tres altas (panel, QR y lote) porque pasan todas por aquí.
+     */
+    private function rechazoAgotados(array $data, int $restaurantId): ?JsonResponse
+    {
+        $platos = Product::where('restaurant_id', $restaurantId)
+            ->whereIn('id', collect($data['items'])->pluck('product_id')->unique())
+            ->where('is_available', false)
+            ->pluck('name');
+
+        $opciones = Additional::whereIn('id', collect($data['items'])->pluck('additionals')->flatten()->filter()->unique())
+            ->whereHas('group', fn($q) => $q->where('restaurant_id', $restaurantId))
+            ->where('is_available', false)
+            ->pluck('name');
+
+        $agotados = $platos->merge($opciones);
+
+        if ($agotados->isEmpty()) {
+            return null;
+        }
+
+        $lista = $agotados->join(', ', ' y ');
+
+        return response()->json([
+            'message'  => "Se agotó {$lista}. Quítalo del pedido y vuelve a enviarlo.",
+            'error'    => 'agotado',
+            'products' => $platos->values(),
+            'additionals' => $opciones->values(),
+        ], 422);
     }
 
     private function productosDelRestaurante(array $data, int $restaurantId): Collection

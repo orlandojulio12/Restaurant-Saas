@@ -347,6 +347,9 @@ Tres piezas, cada una con su trabajo:
   que estaban reintentando). Lleva un `client_uuid` para que el reenvío no
   duplique; `crypto.randomUUID` no existe por HTTP y por eso va `nuevoUuid`. Un
   fallo de red se reintenta; un 422 se queda en `ColaPedidos` hasta descartarlo.
+  Si es `agotado`, el aviso nombra lo que se acabó y pide tomarlo otra vez sin
+  eso; en `NuevoPedido` y en la carta, ese error recarga la carta para que el
+  plato salga «Agotado» (`esAgotado` en `lib/conexion.ts`).
 
 **Saber si hay conexión** lo lleva `onlineManager` de TanStack, no
 `navigator.onLine`: con el wifi del local encendido y el internet caído el

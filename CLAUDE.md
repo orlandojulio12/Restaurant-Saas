@@ -171,7 +171,7 @@ En local, el sembrado crea `superadmin@test.com` / `password`; fuera de local, n
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **521 tests** en el
+Backend y panel completos y verificados de punta a punta. **525 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Despliegue
