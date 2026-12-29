@@ -5,6 +5,7 @@ import { Check, Clock, Sparkles } from 'lucide-react'
 import { interpretarError } from '../../api/client'
 import type { CicloCobro, EstadoDePlan, PlanPublico, SolicitudPlan } from '../../api/tipos'
 import { dinero } from '../../lib/formato'
+import { NOMBRE_CARTA_FOTO } from '../../lib/cartaFoto'
 import { AvisoError, BotonPrimario, BotonSecundario, Campo, Hoja, claseEntrada } from '../ui'
 
 /**
@@ -475,7 +476,7 @@ function incluye(p: PlanPublico): string[] {
     ...(p.has_inventory ? ['Inventario por ingredientes'] : []),
     ...(p.has_reports ? ['Reportes de ventas'] : []),
     ...(p.has_financials ? ['Módulo financiero'] : []),
-    ...(p.has_menu_import ? ['Carta desde una foto'] : []),
+    ...(p.has_menu_import ? [NOMBRE_CARTA_FOTO] : []),
   ]
 }
 

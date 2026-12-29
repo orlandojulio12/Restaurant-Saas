@@ -5,6 +5,7 @@ import { interpretarError } from '../../api/client'
 import { gestionCartaFoto } from '../../api/gestion'
 import type { BorradorCarta, UsoCartaFoto } from '../../api/tipos'
 import { AvisoError, BotonPrimario, BotonSecundario, claseEntrada } from '../../components/ui'
+import { CARTA_FOTO_ACTIVA } from '../../lib/cartaFoto'
 import { dinero } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 
@@ -51,7 +52,7 @@ export default function CartaDesdeFoto() {
   const uso = useQuery({
     queryKey: ['carta-foto-uso'],
     queryFn: gestionCartaFoto.uso,
-    enabled: conPlan,
+    enabled: conPlan && CARTA_FOTO_ACTIVA,
   })
 
   const leer = useMutation({
@@ -117,6 +118,9 @@ export default function CartaDesdeFoto() {
       ),
     )
   }
+
+  // Apagada se anuncia y no deja subir nada: ver lib/cartaFoto.ts.
+  if (!CARTA_FOTO_ACTIVA) return <Proximamente />
 
   if (!conPlan) {
     return (
@@ -256,6 +260,30 @@ export default function CartaDesdeFoto() {
           </div>
         </footer>
       )}
+    </div>
+  )
+}
+
+function Proximamente() {
+  return (
+    <div className="mx-auto max-w-2xl p-4 lg:p-6">
+      <Volver />
+      <h1 className="text-2xl font-bold text-piedra-900">Carta desde foto</h1>
+      <p className="mt-2 text-piedra-600">
+        Toma una foto de tu carta y la convertimos en platos para tu menú, para que no tengas que escribirlos uno
+        por uno. Revisas todo antes de guardar.
+      </p>
+      <div role="status" className="mt-5 rounded-2xl border border-piedra-200 bg-white p-4">
+        <p className="font-display font-bold text-piedra-900">Próximamente</p>
+        <p className="mt-1 text-sm text-piedra-600">
+          Estamos terminando de prepararla. Mientras tanto, crea tus platos desde{' '}
+          {/* El área táctil crece con padding sin mover el texto: 44 px. */}
+          <Link to="/menu" className="-my-3.5 inline-block py-3.5 font-semibold text-piedra-800 underline underline-offset-2">
+            Menú
+          </Link>
+          .
+        </p>
+      </div>
     </div>
   )
 }
