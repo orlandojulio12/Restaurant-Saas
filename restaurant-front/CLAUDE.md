@@ -367,6 +367,13 @@ entera desde la caché.
 
 ## Carta desde foto (`features/menu/CartaDesdeFoto.tsx`)
 
+**Ahora mismo está apagada** (`CARTA_FOTO_ACTIVA = false` en `lib/cartaFoto.ts`):
+se ve en Menú con «Pronto», en la portada y en los planes como «(próximamente)»,
+y la pantalla solo dice «Próximamente», sin dejar subir nada. La cuenta de la API
+de Claude se quedó sin saldo; se probó en el QA y Anthropic respondió
+`credit balance is too low`. Para encenderla: cargar crédito, comprobar que
+`ANTHROPIC_API_KEY` sigue en el servidor y poner el interruptor en `true`.
+
 `/menu/desde-foto`, enlazada desde Menú. Sin el plan (`tienePlan('menu_import')`)
 explica que es de Pro y manda a Ajustes › Plan, en vez de esconderse. Con él:
 subir la foto, esperar (puede pasar del minuto: la llamada lleva 180 s de

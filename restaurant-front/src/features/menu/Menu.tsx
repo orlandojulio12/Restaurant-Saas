@@ -15,6 +15,7 @@ import { dinero } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import FormCategoria from './FormCategoria'
 import FormGrupo from './FormGrupo'
+import { CARTA_FOTO_ACTIVA } from '../../lib/cartaFoto'
 import FormProducto from './FormProducto'
 
 type Seccion = 'productos' | 'categorias' | 'adicionales'
@@ -85,6 +86,11 @@ export default function Menu() {
                          font-display font-bold text-piedra-700 transition hover:bg-piedra-100"
             >
               Carta desde foto
+              {!CARTA_FOTO_ACTIVA && (
+                <span className="ml-2 rounded-full bg-piedra-100 px-2 py-0.5 text-xs font-semibold text-piedra-700">
+                  Pronto
+                </span>
+              )}
             </Link>
           )}
           <BotonPrimario

@@ -207,6 +207,8 @@ Environment del servicio Compose.
 - **Clave de Claude.** La carta desde foto (solo Pro) llama a la API de Claude y
   la paga la plataforma: unos USD 0,15 por foto con Opus 5.6, con un tope de 10
   lecturas al mes por restaurante. Sin `ANTHROPIC_API_KEY` se apaga sola.
+  **Hoy está apagada en el panel** (`CARTA_FOTO_ACTIVA` en `lib/cartaFoto.ts`,
+  se anuncia como «próximamente») porque la cuenta de la API no tiene saldo.
 - **Credenciales de WhatsApp.** El bot está construido y probado con `Http::fake`,
   pero nunca habló con Meta. El uso previsto —responder dentro de la ventana de 24 h
   que abre el cliente— no tiene coste; solo se pagan plantillas fuera de esa

@@ -16,6 +16,7 @@ import { useTitulo } from '../../lib/useTitulo'
 import DemoMesa from './DemoMesa'
 import { publico } from '../publico/clientePublico'
 import type { PlanPublico } from '../../api/tipos'
+import { NOMBRE_CARTA_FOTO } from '../../lib/cartaFoto'
 import { dinero } from '../../lib/formato'
 
 /**
@@ -116,7 +117,7 @@ function aTarjeta(p: PlanPublico, destacado: boolean): Tarjeta {
       p.has_inventory ? 'Inventario' : null,
       p.has_financials ? 'Finanzas' : null,
       p.has_reports ? 'Reportes' : null,
-      p.has_menu_import ? 'Carta desde una foto' : null,
+      p.has_menu_import ? NOMBRE_CARTA_FOTO : null,
     ].filter((x): x is string => Boolean(x)),
   }
 }
