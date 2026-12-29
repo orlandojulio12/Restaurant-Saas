@@ -18,6 +18,7 @@ use App\Services\MesaSesion;
 use App\Services\OrderService;
 use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
@@ -95,6 +96,8 @@ class OrderController extends Controller
             'notes'                 => ['nullable', 'string'],
             // Pedido cruzado: en una mesa de plazoleta, para otro local del lote.
             'restaurant_slug'       => ['nullable', 'string'],
+            // Pedido tomado sin conexión: el reintento no debe duplicarlo.
+            'client_uuid'           => ['nullable', 'uuid'],
             'items'                 => ['required', 'array', 'min:1'],
             'items.*.product_id'    => ['required', 'integer'],
             'items.*.quantity'      => ['required', 'integer', 'min:1'],
@@ -148,16 +151,34 @@ class OrderController extends Controller
             throw ValidationException::withMessages(['customer_id' => 'Ese cliente no es de este local.']);
         }
 
+        // El panel reenvía la cola al volver la señal. Si el primer envío sí
+        // llegó y solo se perdió la respuesta, el reintento devuelve ese pedido
+        // en vez de mandar otro a la cocina. Va antes del cupo diario: repetir
+        // no es pedir otra vez.
+        if ($repetido = $this->pedidoYaRecibido($data['client_uuid'] ?? null, $restaurantId)) {
+            return response()->json(new OrderResource($repetido));
+        }
+
         if ($error = $this->validarPedido($data, $restaurantId)) {
             return $error;
         }
 
-        $order = $this->orders->create(
-            $data,
-            $restaurantId,
-            $userId,
-            $this->productosDelRestaurante($data, $restaurantId),
-        );
+        try {
+            $order = $this->orders->create(
+                $data,
+                $restaurantId,
+                $userId,
+                $this->productosDelRestaurante($data, $restaurantId),
+            );
+        } catch (UniqueConstraintViolationException $e) {
+            // Dos reintentos a la vez: el otro ganó la carrera.
+            $repetido = $this->pedidoYaRecibido($data['client_uuid'] ?? null, $restaurantId);
+            if (!$repetido) {
+                throw $e;
+            }
+
+            return response()->json(new OrderResource($repetido));
+        }
 
         return response()->json(new OrderResource($order), 201);
     }
@@ -415,6 +436,18 @@ class OrderController extends Controller
      * Una carta cargada antes de encender el menú exprés todavía muestra los
      * platos lentos: se rechazan aquí, que es donde manda.
      */
+    /** El pedido que ya llegó con ese identificador del dispositivo, si hay. */
+    private function pedidoYaRecibido(?string $clientUuid, int $restaurantId): ?Order
+    {
+        if (!$clientUuid) {
+            return null;
+        }
+
+        $order = Order::where('restaurant_id', $restaurantId)->where('client_uuid', $clientUuid)->first();
+
+        return $order?->load(['items.additionals', 'table', 'customer', 'user']);
+    }
+
     private function rechazoExpreso(array $data, int $restaurantId, ?string $local = null): ?JsonResponse
     {
         if (($expreso = app(CargaCocina::class)->limiteExpreso($restaurantId)) === null) {

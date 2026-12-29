@@ -1,16 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { interpretarError } from '../../api/client'
 import {
   claveDeLinea,
   menuApi,
-  pedidosApi,
   precioLinea,
   totalCarrito,
   type LineaCarrito,
 } from '../../api/pedidos'
-import type { Adicional, Categoria, Producto, TipoPedido } from '../../api/tipos'
+import type { Adicional, Categoria, Pedido, Producto, TipoPedido } from '../../api/tipos'
+import { CLAVE_COLA, nuevoUuid, type PedidoEnCola } from '../../lib/colaPedidos'
+import { useEnLinea } from '../../lib/useEnLinea'
 import { publico } from '../publico/clientePublico'
 import { dinero, TIPOS } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
@@ -105,28 +106,57 @@ export default function NuevoPedido() {
     )
   }, [productosVista, categoriaId, busqueda])
 
-  const crear = useMutation({
-    mutationFn: () =>
-      pedidosApi.crear({
-        type: tipo,
-        table_id: tipo === 'dine_in' ? mesaId : null,
-        delivery_address: tipo === 'delivery' ? direccion : null,
-        restaurant_slug: destino?.slug ?? null,
-        items: carrito.map((l) => ({
-          product_id: l.producto.id,
-          quantity: l.cantidad,
-          notes: l.notas || null,
-          additionals: l.adicionales.map((a) => a.id),
-        })),
-      }),
-    onSuccess: (pedido) => {
-      clienteQuery.invalidateQueries({ queryKey: ['mesas'] })
-      clienteQuery.invalidateQueries({ queryKey: ['pedidos'] })
+  // Va por la cola de pedidos (`lib/colaPedidos.ts`): con señal se envía en
+  // el acto; sin ella se guarda en el móvil y sale solo al volver. La función
+  // la pone el cliente, no este componente, para poder reanudarla tras
+  // recargar o apagar el móvil.
+  const enLinea = useEnLinea()
+  const crear = useMutation<Pedido, unknown, PedidoEnCola>({ mutationKey: CLAVE_COLA })
+
+  function enviar() {
+    setError(null)
+    const numeroMesa = mesas.find((m) => m.id === mesaId)?.number
+    const pedido: PedidoEnCola = {
+      type: tipo,
+      table_id: tipo === 'dine_in' ? mesaId : null,
+      delivery_address: tipo === 'delivery' ? direccion : null,
+      restaurant_slug: destino?.slug ?? null,
+      client_uuid: nuevoUuid(),
+      items: carrito.map((l) => ({
+        product_id: l.producto.id,
+        quantity: l.cantidad,
+        notes: l.notas || null,
+        additionals: l.adicionales.map((a) => a.id),
+      })),
+      resumen: {
+        destino:
+          (tipo === 'dine_in' && numeroMesa ? `Mesa ${numeroMesa}` : TIPOS[tipo]) +
+          (destino ? ` · ${destino.name}` : ''),
+        unidades,
+        total,
+      },
+    }
+
+    crear.mutate(pedido, {
       // Un pedido de otro local no se puede abrir desde aquí: es de su panel.
-      navegar(destino ? '/mesas' : `/pedidos/${pedido.id}`, { replace: true })
-    },
-    onError: (e) => setError(interpretarError(e).mensaje),
-  })
+      onSuccess: (creado) => navegar(destino ? '/mesas' : `/pedidos/${creado.id}`, { replace: true }),
+      onError: (e) => {
+        // Se muestra aquí con el carrito a mano para corregirlo: no hace falta
+        // que además quede en la lista de «no se pudieron enviar».
+        setError(interpretarError(e).mensaje)
+        clienteQuery
+          .getMutationCache()
+          .findAll({ mutationKey: CLAVE_COLA, predicate: (m) => m.state.variables === pedido })
+          .forEach((m) => clienteQuery.getMutationCache().remove(m))
+      },
+    })
+  }
+
+  // Sin señal el pedido queda en cola: se vuelve a la sala, donde el aviso
+  // dice que espera, en vez de dejar al mesero mirando «Enviando…».
+  useEffect(() => {
+    if (crear.isPaused) navegar('/mesas', { replace: true })
+  }, [crear.isPaused, navegar])
 
   function agregar(producto: Producto, adicionales: Adicional[], notas: string, cantidad: number) {
     const clave = claveDeLinea(
@@ -364,12 +394,12 @@ export default function NuevoPedido() {
           </div>
 
           <button
-            onClick={() => crear.mutate()}
+            onClick={enviar}
             disabled={!listo || crear.isPending}
             className="min-h-14 w-full rounded-xl bg-marca-600 text-base font-semibold text-white
                        transition hover:bg-marca-700 disabled:opacity-40"
           >
-            {crear.isPending ? 'Enviando…' : 'Enviar a cocina'}
+            {crear.isPending ? 'Enviando…' : enLinea ? 'Enviar a cocina' : 'Guardar y enviar al volver'}
           </button>
 
           {!listo && carrito.length > 0 && (

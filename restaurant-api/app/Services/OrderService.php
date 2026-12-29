@@ -55,6 +55,8 @@ class OrderService
                 // Quién pidió. Solo lo trae el QR: en el panel el responsable
                 // del pedido es el usuario autenticado.
                 'diner_name'       => $data['diner_name'] ?? null,
+                // Lo pone el panel al tomar un pedido sin conexión (ver OrderController@store).
+                'client_uuid'      => $data['client_uuid'] ?? null,
                 'subtotal'         => 0,
                 'tax_amount'       => 0,
                 'discount_amount'  => 0,

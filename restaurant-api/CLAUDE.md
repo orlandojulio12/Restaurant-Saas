@@ -23,9 +23,9 @@ restaurant-api/
     │   ├── Jobs/             GenerateDailySummary.php
     │   ├── Models/           31 modelos
     │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, Carta, …
-    ├── database/migrations/  47 migraciones
+    ├── database/migrations/  48 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        51 archivos en Feature · 517 tests en total
+    ├── tests/Feature/        52 archivos en Feature · 521 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -395,6 +395,22 @@ reloj —diez toques son un aviso—, pero `avisar()` sí renueva `session_opene
 para que la caducidad no se lleve una llamada recién hecha. «Pedir la cuenta»
 solo avisa; el cobro sigue siendo manual.
 
+## Pedidos tomados sin conexión
+
+El panel guarda en el móvil los pedidos que el mesero toma sin señal y los
+reenvía al volver. `POST /orders` acepta `client_uuid` (opcional, UUID), que se
+guarda en `orders.client_uuid` con `unique(restaurant_id, client_uuid)`. **Si
+llega uno que ya existe, devuelve ese pedido con 200 en vez de crear otro**: el
+primer envío pudo llegar y perderse solo la respuesta, y el reintento mandaría
+dos veces el plato a la cocina. Se comprueba antes del cupo diario (repetir no
+es pedir otra vez) y, si dos reintentos chocan en el índice, el perdedor
+devuelve el del ganador. El mismo UUID en otro restaurante es otro pedido.
+Cubierto por `tests/Feature/PedidoSinConexionTest.php`.
+
+**El alta del personal no comprueba `is_available`** (solo que el plato sea del
+local): el panel ya no deja elegir uno agotado, pero un pedido que esperó en
+cola puede llegar con un plato que se agotó mientras tanto.
+
 ## Tipos de pedido
 
 `orders.type` es `dine_in | delivery | counter | takeaway`.
@@ -737,15 +753,16 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 27 controladores están implementados. Cobertura: **517 tests, 2170 aserciones**
+Los 27 controladores están implementados. Cobertura: **521 tests, 2184 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
 |---|---|
-| Migraciones (47), modelos (31), seeders | ✅ |
+| Migraciones (48), modelos (31), seeders | ✅ |
 | Plazoleta, fases 1 a 3: cuentas, código, mesas y sala compartidas, carta del lote y pedidos por local | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
+| Pedidos sin conexión sin duplicar (`client_uuid`) | ✅ |
 | Código de mesa, llamar al mesero y pedir la cuenta | ✅ |
 | Menú: categorías, productos (con imagen), grupos de adicionales, zonas | ✅ |
 | Clientes, usuarios, configuración | ✅ |

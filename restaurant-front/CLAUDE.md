@@ -322,9 +322,45 @@ mes en dinero en la cabecera.
   es donde el admin enciende o apaga el menú exprés.
 - **Dividir un plato** está en el detalle del pedido; la parte de cada uno se ve
   como «1/3» en el panel y en la cuenta de la carta.
-- **Sin conexión**: `useEnLinea` pone una franja en el panel y en la carta. No hay
-  modo sin internet: el carrito de la carta ya vive en `localStorage` y se envía
-  al volver la señal.
+
+## Sin conexión
+
+El panel y la carta abren sin señal con lo último que cargaron, y el mesero
+puede seguir tomando pedidos. **Cobrar y cambiar estados no**: hacerlo a ciegas
+desde dos dispositivos cobraría dos veces la misma mesa. Sin internet los
+dispositivos no se hablan, así que un pedido tomado sin señal llega a la cocina
+al volver la conexión, y el aviso lo dice.
+
+Tres piezas, cada una con su trabajo:
+
+- **El service worker** (`vite-plugin-pwa` en `vite.config.ts`) guarda la app y
+  las fotos de `/storage` ya vistas. No guarda datos. Solo funciona en HTTPS o
+  `localhost`: en el QA por HTTP no se instala.
+- **La caché de TanStack Query se guarda en `localStorage`**
+  (`lib/persistencia.ts`, un día): solo sala, carta, pedidos y ajustes. Reportes,
+  finanzas e inventario no, porque cifras viejas pasan por actuales. Salir la
+  borra, y entrar con otro usuario en el mismo móvil también.
+- **La cola de pedidos** (`lib/colaPedidos.ts`): `NuevoPedido` manda el pedido
+  como una mutación con clave fija cuya función registra el cliente
+  (`setMutationDefaults`), así que sobrevive a recargar o apagar el móvil y se
+  reanuda al abrir (`reanudarCola`, porque `resumePausedMutations` se salta las
+  que estaban reintentando). Lleva un `client_uuid` para que el reenvío no
+  duplique; `crypto.randomUUID` no existe por HTTP y por eso va `nuevoUuid`. Un
+  fallo de red se reintenta; un 422 se queda en `ColaPedidos` hasta descartarlo.
+
+**Saber si hay conexión** lo lleva `onlineManager` de TanStack, no
+`navigator.onLine`: con el wifi del local encendido y el internet caído el
+navegador dice que hay red. Una petición sin respuesta (o 502/504 del proxy)
+llama a `marcarSinConexion` (`lib/conexion.ts`), que pausa consultas y cola y
+sondea `/up` cada 10 s hasta que vuelva. `useEnLinea` lee de ahí.
+
+**La sesión sin señal**: `SesionContext` recuerda la última validada
+(`rd_sesion`). Si `/auth/me` no responde, abre con ella; solo un 401 la borra.
+
+Verificado en el navegador apagando la API de verdad: abre con la sesión y la
+sala guardadas, el pedido queda en cola, sale solo al volver y no se duplica al
+recargar. La versión compilada, con la red cortada en Chrome, abre la carta
+entera desde la caché.
 
 ## Carta desde foto (`features/menu/CartaDesdeFoto.tsx`)
 

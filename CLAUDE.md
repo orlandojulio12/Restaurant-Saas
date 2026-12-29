@@ -97,6 +97,12 @@ el hex exacto que eligieron —un peso derivado convertiría un amarillo de marc
 oliva— y el color del texto encima **se decide midiendo contraste**, nunca dando por
 hecho que la marca es oscura.
 
+**Sin conexión se ve y se piden platos, nada más.** El panel y la carta abren con
+lo último que cargaron y el mesero toma pedidos que quedan en cola en el móvil;
+cobrar y cambiar estados esperan a la señal. Cada pedido de la cola lleva un
+`client_uuid` y el backend devuelve el mismo pedido si llega dos veces. Ver
+*Sin conexión* en el CLAUDE.md del panel.
+
 ## La plazoleta
 
 Un lote donde varios locales independientes comparten las mesas. Cada local sigue
@@ -165,7 +171,7 @@ En local, el sembrado crea `superadmin@test.com` / `password`; fuera de local, n
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **517 tests** en el
+Backend y panel completos y verificados de punta a punta. **521 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Despliegue
@@ -194,6 +200,10 @@ Environment del servicio Compose.
   `MAIL_MAILER=smtp` se escribe en el log y no sale nada. Con Gmail basta una
   contraseña de aplicación en `MAIL_USERNAME` / `MAIL_PASSWORD`
   (`.env.deploy.example`); da unos 500 correos al día.
+- **HTTPS.** La app instalable y abrir sin señal necesitan el service worker, que
+  el navegador solo acepta en HTTPS o `localhost`. Por HTTP (el QA de ahora) la
+  cola de pedidos y lo guardado en el móvil sí funcionan, pero recargar sin señal
+  no abre la app.
 - **Clave de Claude.** La carta desde foto (solo Pro) llama a la API de Claude y
   la paga la plataforma: unos USD 0,15 por foto con Opus 5.6, con un tope de 10
   lecturas al mes por restaurante. Sin `ANTHROPIC_API_KEY` se apaga sola.

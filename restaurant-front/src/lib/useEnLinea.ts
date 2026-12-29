@@ -1,19 +1,16 @@
 import { useSyncExternalStore } from 'react'
-
-function suscribir(avisar: () => void) {
-  window.addEventListener('online', avisar)
-  window.addEventListener('offline', avisar)
-  return () => {
-    window.removeEventListener('online', avisar)
-    window.removeEventListener('offline', avisar)
-  }
-}
+import { onlineManager } from '@tanstack/react-query'
 
 /**
- * Si el dispositivo tiene red. `navigator.onLine` solo sabe si hay red, no si
- * el servidor contesta, pero el caso que importa —el wifi del local se cae— sí
- * lo detecta, y avisar evita que el mesero toque «Guardar» cinco veces.
+ * Si el panel tiene conexión con el servidor. Lo lleva `onlineManager` de
+ * TanStack Query, que escucha al navegador y además se apaga cuando una
+ * petición se queda sin respuesta (ver `lib/conexion.ts`): así la franja sale
+ * también con el wifi del local encendido y el internet caído.
  */
 export function useEnLinea(): boolean {
-  return useSyncExternalStore(suscribir, () => navigator.onLine, () => true)
+  return useSyncExternalStore(
+    (avisar) => onlineManager.subscribe(avisar),
+    () => onlineManager.isOnline(),
+    () => true,
+  )
 }
