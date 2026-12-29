@@ -20,6 +20,7 @@ class Plan extends Model
         'has_inventory',
         'has_reports',
         'has_financials',
+        'has_menu_import',
         'price_monthly',
         'price_yearly',
         'is_active',
@@ -32,6 +33,7 @@ class Plan extends Model
             'has_inventory'  => 'boolean',
             'has_reports'    => 'boolean',
             'has_financials' => 'boolean',
+            'has_menu_import' => 'boolean',
             'is_active'      => 'boolean',
             'price_monthly'  => 'decimal:2',
             'price_yearly'   => 'decimal:2',
@@ -68,6 +70,7 @@ class Plan extends Model
             'has_inventory'    => (bool) $this->has_inventory,
             'has_reports'      => (bool) $this->has_reports,
             'has_financials'   => (bool) $this->has_financials,
+            'has_menu_import'  => (bool) $this->has_menu_import,
             'is_active'        => (bool) ($this->is_active ?? true),
         ];
     }

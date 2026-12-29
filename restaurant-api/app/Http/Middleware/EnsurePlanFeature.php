@@ -21,6 +21,7 @@ class EnsurePlanFeature
         'inventory'  => 'inventario',
         'reports'    => 'reportes',
         'financials' => 'finanzas',
+        'menu_import' => 'carta desde foto',
     ];
 
     public function __construct(private readonly PlanService $plans) {}

@@ -147,6 +147,38 @@ export default function PanelLocal() {
             onCambio={(v) => setAjustes({ ...ajustes, tax_percent: Number(v) })}
           />
 
+          <CampoTexto
+            etiqueta="Propina sugerida (%)"
+            tipo="number"
+            ayuda="La caja la ofrece al cobrar y el cliente decide. 0 para no sugerirla"
+            valor={String(ajustes.tip_percent ?? 10)}
+            onCambio={(v) => setAjustes({ ...ajustes, tip_percent: Number(v) })}
+          />
+
+          <CampoTexto
+            etiqueta="Costo de ingredientes objetivo (%)"
+            tipo="number"
+            ayuda="Un plato sale en rojo si sus ingredientes pasan de este % del precio. Lo habitual: 30-35"
+            valor={String(ajustes.food_cost_target ?? 35)}
+            onCambio={(v) => setAjustes({ ...ajustes, food_cost_target: Number(v) })}
+          />
+
+          <CampoTexto
+            etiqueta="Cocina saturada a partir de (min)"
+            tipo="number"
+            ayuda="Si los pedidos tardan más que esto, Inicio y la cocina lo avisan"
+            valor={String(ajustes.kitchen_alert_minutes ?? 20)}
+            onCambio={(v) => setAjustes({ ...ajustes, kitchen_alert_minutes: Number(v) })}
+          />
+
+          <CampoTexto
+            etiqueta="Menú exprés: platos de hasta (min)"
+            tipo="number"
+            ayuda="Con el menú exprés encendido, la carta esconde los que tardan más"
+            valor={String(ajustes.express_max_minutes ?? 10)}
+            onCambio={(v) => setAjustes({ ...ajustes, express_max_minutes: Number(v) })}
+          />
+
           {!dePlazoleta && (
             <>
               <Interruptor

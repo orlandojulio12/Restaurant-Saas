@@ -69,6 +69,7 @@ export type Plan = {
   has_inventory: boolean
   has_reports: boolean
   has_financials: boolean
+  has_menu_import: boolean
 }
 
 export type Usuario = {
@@ -136,6 +137,8 @@ export type Producto = {
   cost: string
   preparation_time: number
   is_available: boolean
+  /** Se ofrece en el carrito de la carta («¿Algo más?»). */
+  is_suggested: boolean
   sort_order: number
   additional_groups?: GrupoAdicionales[]
 }
@@ -149,6 +152,8 @@ export type Zona = {
 
 export type Mesa = {
   id: number
+  /** Mesa compartida de la plazoleta. */
+  shared?: boolean
   number: string
   capacity: number
   qr_code: string
@@ -195,6 +200,10 @@ export type LineaPedido = {
   notes: string | null
   status: 'pending' | 'preparing' | 'ready' | 'delivered' | 'cancelled'
   additionals?: AdicionalDeLinea[]
+  /** Plato compartido: entre cuántos se dividió. */
+  shared_parts: number | null
+  /** La parte de otro comensal (cantidad 0, solo dinero). */
+  is_share: boolean
 }
 
 export type Pedido = {
@@ -328,6 +337,7 @@ export type PlanPublico = {
   has_inventory: boolean
   has_reports: boolean
   has_financials: boolean
+  has_menu_import: boolean
   is_active: boolean
 }
 
@@ -347,6 +357,8 @@ export type SolicitudPlan = {
 export type PagoDePlan = {
   plan: string | null
   status: string
+  /** La prueba gratis de 14 días: importe cero, no es un pago. */
+  is_trial: boolean
   cycle: CicloCobro
   from: string
   to: string
@@ -361,6 +373,8 @@ export type EstadoDePlan = {
   plan: PlanPublico | null
   subscription: {
     status: string
+    /** Probando Pro gratis: `is_paid` es false aunque haya suscripción. */
+    is_trial: boolean
     billing_cycle: CicloCobro
     started_at: string
     expires_at: string
@@ -384,7 +398,7 @@ export type PaginaPlataforma<T> = {
 }
 
 export type ResumenPlataforma = {
-  restaurants: { total: number; suspended: number; paid: number; new_30d: number }
+  restaurants: { total: number; suspended: number; trial: number; paid: number; new_30d: number }
   food_courts: { total: number; suspended: number; paid: number }
   pending_requests: number
   /** Lo registrado como pagado desde el día 1 del mes. */
@@ -411,6 +425,8 @@ type CuentaBase = {
 
 export type RestauranteDePlataforma = CuentaBase & {
   food_court: string | null
+  /** Está en la prueba gratis: `expires_at` es cuándo se le acaba. */
+  is_trial: boolean
   staff: number
   orders_30d: number
 }
@@ -421,6 +437,7 @@ export type PagoDeCuenta = {
   id: number
   plan_name: string | null
   status: string
+  is_trial: boolean
   cycle: CicloCobro
   from: string
   to: string
@@ -462,3 +479,26 @@ export type PagoDePlataforma = PagoDeCuenta & {
 }
 
 export type PlanDePlataforma = PlanPublico & { protected: boolean }
+
+/** Carta desde foto: cuántas lecturas quedan este mes. */
+export type UsoCartaFoto = {
+  available: boolean
+  limit: number
+  used: number
+  remaining: number
+}
+
+/** Lo que devolvió Claude, tal como lo manda `POST /menu-import/read`. */
+export type BorradorCarta = {
+  name: string
+  /** Ya hay una categoría con ese nombre: los platos van a ella. */
+  exists: boolean
+  products: {
+    name: string
+    description: string | null
+    /** null si no se leía en la foto. */
+    price: number | null
+    /** Ya hay un plato con ese nombre en la carta. */
+    exists: boolean
+  }[]
+}[]

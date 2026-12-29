@@ -1,5 +1,7 @@
 import { api } from './client'
 import type {
+  BorradorCarta,
+  UsoCartaFoto,
   EstadoDePlan,
   SolicitudPlan,
   Mesa,
@@ -9,6 +11,30 @@ import type {
   Paginado,
   Producto,
 } from './tipos'
+
+/** Carta desde foto: leer devuelve un borrador; guardar crea lo revisado. */
+export const gestionCartaFoto = {
+  uso: async () => (await api.get<UsoCartaFoto>('/menu-import')).data,
+
+  leer: async (foto: Blob) => {
+    const cuerpo = new FormData()
+    cuerpo.append('photo', foto, 'carta.jpg')
+
+    // Claude tarda: una carta larga puede pasar del minuto.
+    return (
+      await api.post<{ categories: BorradorCarta; usage: UsoCartaFoto }>('/menu-import/read', cuerpo, {
+        timeout: 180_000,
+      })
+    ).data
+  },
+
+  guardar: async (categorias: { name: string; products: { name: string; description: string | null; price: number }[] }[]) =>
+    (
+      await api.post<{ categories_created: number; products_created: number }>('/menu-import', {
+        categories: categorias,
+      })
+    ).data,
+}
 
 /** Menú: categorías, productos y grupos de adicionales. */
 export const gestionMenu = {
@@ -37,6 +63,7 @@ export const gestionMenu = {
     cuerpo.append('cost', String(datos.cost ?? 0))
     cuerpo.append('preparation_time', String(datos.preparation_time ?? 0))
     cuerpo.append('is_available', datos.is_available ? '1' : '0')
+    cuerpo.append('is_suggested', datos.is_suggested ? '1' : '0')
 
     if (datos.description) cuerpo.append('description', datos.description)
     if (datos.imagen) cuerpo.append('image', datos.imagen)
@@ -78,6 +105,8 @@ export type DatosProducto = {
   description?: string | null
   preparation_time?: number
   is_available: boolean
+  /** Se ofrece en el carrito de la carta («¿Algo más?»). */
+  is_suggested?: boolean
   additional_group_ids?: number[]
   imagen?: File | null
 }
@@ -130,6 +159,70 @@ export type LineaReceta = {
   current_stock: number
 }
 
+/** Lotes que vencen pronto o ya vencieron, con lo que queda de cada uno. */
+export type Vencimientos = {
+  days: number
+  batches: {
+    id: number
+    ingredient_id: number
+    name: string
+    unit: string
+    remaining: number
+    expires_on: string
+    /** Negativo: venció hace tantos días. */
+    days_left: number
+    value: number
+  }[]
+  expired: number
+  total_value: number
+}
+
+/** Margen de cada plato con receta contra el costo actual de sus ingredientes. */
+export type Margenes = {
+  /** % del precio que pueden llevarse los ingredientes (`food_cost_target`). */
+  target: number
+  red_count: number
+  products: {
+    product_id: number
+    name: string
+    price: number
+    cost: number
+    margin: number
+    /** % del precio que se va en ingredientes; null si el precio es 0. */
+    food_cost: number | null
+    is_red: boolean
+    /** El precio que lo devolvería al objetivo; null si ya está dentro. */
+    suggested_price: number | null
+  }[]
+}
+
+/** La lista de compras: lo que falta para cubrir `days` días sin bajar del mínimo. */
+export type ComprasSugeridas = {
+  days: number
+  /** Días de historia de los que sale el consumo. */
+  history: number
+  items: {
+    ingredient_id: number
+    name: string
+    unit: string
+    stock: number
+    min_stock: number
+    daily_use: number
+    /** Null si no hay consumo registrado: no se sabe cuánto dura. */
+    days_left: number | null
+    suggested: number
+    cost: number
+  }[]
+  total_cost: number
+}
+
+/** Lo que se perdió en merma este mes, en la zona del restaurante. */
+export type ResumenMerma = {
+  month_cost: number
+  month_count: number
+  by_reason: { reason: string; cost: number }[]
+}
+
 export type Receta = {
   product_id: number
   product_name: string
@@ -159,11 +252,29 @@ export const gestionInventario = {
       new_stock?: number
       reason?: string
       unit_cost?: number
+      /** Solo en entradas: abre un lote que rota FEFO. */
+      expires_on?: string
     },
   ) => (await api.post(`/ingredients/${ingredienteId}/movement`, datos)).data,
 
+  vencimientos: async (dias = 3) =>
+    (await api.get<Vencimientos>('/inventory/expiring', { params: { days: dias } })).data,
+
+  tirarLote: async (loteId: number) => (await api.post(`/inventory/batches/${loteId}/discard`)).data,
+
   movimientos: async (params: { ingredient_id?: number; type?: string } = {}) =>
     (await api.get<Paginado<Movimiento>>('/inventory/movements', { params })).data,
+
+  /** Merma de un plato entero: descuenta su receta × platos. */
+  mermaPlato: async (productoId: number, datos: { quantity: number; reason: string }) =>
+    (await api.post<{ cost: number }>(`/products/${productoId}/waste`, datos)).data,
+
+  comprasSugeridas: async (dias: number) =>
+    (await api.get<ComprasSugeridas>('/inventory/purchases', { params: { days: dias } })).data,
+
+  margenes: async () => (await api.get<Margenes>('/inventory/margins')).data,
+
+  mermaDelMes: async () => (await api.get<ResumenMerma>('/inventory/waste')).data,
 
   alertas: async () =>
     (await api.get<{ data: Ingrediente[]; count: number }>('/inventory/alerts')).data,
@@ -203,6 +314,7 @@ export type Ajustes = {
     has_inventory: boolean
     has_reports: boolean
     has_financials: boolean
+    has_menu_import: boolean
   }
   settings: {
     mode: string
@@ -211,6 +323,15 @@ export type Ajustes = {
     notify_sound: boolean
     qr_confirm: boolean
     qr_table_code: boolean
+    /** Propina que sugiere la caja, en %. 0 = no se sugiere. */
+    tip_percent: number
+    /** % del precio que pueden llevarse los ingredientes antes de salir en rojo. */
+    food_cost_target: number
+    /** Minutos de espera a partir de los cuales la cocina se da por saturada. */
+    kitchen_alert_minutes: number
+    /** Menú exprés: la carta esconde los platos de más de `express_max_minutes`. */
+    express_mode: boolean
+    express_max_minutes: number
   }
 }
 
@@ -308,4 +429,56 @@ export const gestionPlan = {
     (await api.post<SolicitudPlan>('/plan-requests', datos)).data,
 
   cancelar: async (id: number) => (await api.delete(`/plan-requests/${id}`)).data,
+}
+
+/* ---------------- Caja ---------------- */
+
+/** El turno abierto. Sin dinero a propósito: el cierre es ciego. */
+export type TurnoAbierto = {
+  id: number
+  started_at: string
+  opening_cash: number
+  opened_by: string | null
+  payments: number
+}
+
+export type CierreCaja = {
+  id: number
+  started_at: string
+  ended_at: string | null
+  opened_by: string | null
+  closed_by: string | null
+  opening_cash: number
+  counted_cash: number
+  expected_cash: number
+  /** Contado − esperado: negativo es faltante. */
+  difference: number
+  totals: Record<string, { count: number; amount: number; tips: number }>
+  notes: string | null
+}
+
+export const gestionCaja = {
+  actual: async () => (await api.get<{ shift: TurnoAbierto | null }>('/shifts/current')).data.shift,
+  abrir: async (base: number) => (await api.post<{ id: number }>('/shifts', { opening_cash: base })).data,
+  cerrar: async (id: number, contado: number, notas?: string) =>
+    (await api.post<CierreCaja>(`/shifts/${id}/close`, { counted_cash: contado, notes: notas || undefined })).data,
+  historial: async () => (await api.get<CierreCaja[]>('/shifts')).data,
+}
+
+/* ---------------- Carga de la cocina ---------------- */
+
+export type CargaCocina = {
+  level: 'normal' | 'cargada' | 'saturada'
+  threshold: number
+  queue: number
+  preparing: number
+  oldest_minutes: number | null
+  avg_ready_minutes: number | null
+  ready_last_hour: number
+  express: boolean
+  express_max_minutes: number
+}
+
+export const cargaCocina = {
+  leer: async () => (await api.get<CargaCocina>('/kitchen/load')).data,
 }

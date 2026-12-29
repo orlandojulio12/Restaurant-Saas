@@ -55,6 +55,12 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Dirección del panel, para los enlaces que salen por correo. FRONTEND_URL
+    | admite varios orígenes separados por coma (CORS): el primero es el bueno.
+    */
+    'frontend_url' => trim(explode(',', (string) env('FRONTEND_URL', env('APP_URL', 'http://localhost')))[0]),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { interpretarError } from '../../api/client'
 import { gestionMenu } from '../../api/gestion'
@@ -75,18 +76,30 @@ export default function Menu() {
           <p className="text-sm text-piedra-500">Lo que ven tus clientes y tu personal.</p>
         </div>
 
-        <BotonPrimario
-          onClick={() => {
-            setError(null)
-            if (seccion === 'productos') setEditandoProducto('nuevo')
-            if (seccion === 'categorias') setEditandoCategoria('nueva')
-            if (seccion === 'adicionales') setEditandoGrupo('nuevo')
-          }}
-        >
-          {seccion === 'productos' && '+ Producto'}
-          {seccion === 'categorias' && '+ Categoría'}
-          {seccion === 'adicionales' && '+ Grupo'}
-        </BotonPrimario>
+        <div className="flex flex-wrap gap-2">
+          {/* Sin el plan también se ve: la pantalla explica que es de Pro. */}
+          {seccion !== 'adicionales' && (
+            <Link
+              to="/menu/desde-foto"
+              className="inline-flex min-h-12 items-center rounded-[10px] border border-piedra-300 px-4
+                         font-display font-bold text-piedra-700 transition hover:bg-piedra-100"
+            >
+              Carta desde foto
+            </Link>
+          )}
+          <BotonPrimario
+            onClick={() => {
+              setError(null)
+              if (seccion === 'productos') setEditandoProducto('nuevo')
+              if (seccion === 'categorias') setEditandoCategoria('nueva')
+              if (seccion === 'adicionales') setEditandoGrupo('nuevo')
+            }}
+          >
+            {seccion === 'productos' && '+ Producto'}
+            {seccion === 'categorias' && '+ Categoría'}
+            {seccion === 'adicionales' && '+ Grupo'}
+          </BotonPrimario>
+        </div>
       </header>
 
       <Pestanas

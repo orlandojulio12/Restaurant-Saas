@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState, type ComponentType } from 'react'
 import { motion, MotionConfig } from 'motion/react'
 import {
   Armchair,
+  Banknote,
   ChefHat,
   Package,
   ReceiptText,
@@ -20,6 +21,8 @@ import { useSesion } from '../features/auth/SesionContext'
 import { ImagotipoTalva, IsotipoTalva } from './marca/Talva'
 import { LogoDelLocal } from './marca/LogoDelLocal'
 import { useTitulo } from '../lib/useTitulo'
+import { useEnLinea } from '../lib/useEnLinea'
+import ColaPedidos from './ColaPedidos'
 import type { Rol } from '../api/tipos'
 
 type Modulo = 'whatsapp' | 'inventory' | 'reports' | 'financials'
@@ -46,6 +49,7 @@ const ArmchairFijo = quieto(Armchair)
 const ReceiptTextFijo = quieto(ReceiptText)
 const ChefHatFijo = quieto(ChefHat)
 const PackageFijo = quieto(Package)
+const BanknoteFijo = quieto(Banknote)
 
 /*
   Cada rol ve solo lo suyo. No es cosmético: un panel con ocho opciones
@@ -58,6 +62,7 @@ const MENU: Entrada[] = [
   { a: '/pedidos', texto: 'Pedidos', icono: ReceiptTextFijo, roles: ['admin', 'waiter', 'cashier'], principal: true },
   { a: '/cocina', texto: 'Cocina', icono: ChefHatFijo, roles: ['admin', 'kitchen'], principal: true },
   { a: '/menu', texto: 'Menú', icono: BookOpen, roles: ['admin'], principal: true },
+  { a: '/caja', texto: 'Caja', icono: BanknoteFijo, roles: ['admin', 'cashier'] },
   { a: '/inventario', texto: 'Inventario', icono: PackageFijo, roles: ['admin'], plan: 'inventory' },
   { a: '/reportes', texto: 'Reportes', icono: ChartColumn, roles: ['admin'], plan: 'reports' },
   { a: '/finanzas', texto: 'Finanzas', icono: Wallet, roles: ['admin'], plan: 'financials' },
@@ -69,6 +74,7 @@ export default function Layout() {
   const { sesion, salir, puede, tienePlan } = useSesion()
   const { pathname } = useLocation()
   const [masAbierto, setMasAbierto] = useState(false)
+  const enLinea = useEnLinea()
 
   // Se cierra al navegar: si no, la hoja tapa la pantalla recién abierta.
   useEffect(() => setMasAbierto(false), [pathname])
@@ -150,6 +156,13 @@ export default function Layout() {
       </header>
 
       <main className="pb-24 lg:ml-60 lg:pb-0">
+        {!enLinea && (
+          <p role="status" className="sticky top-0 z-30 bg-piedra-900 px-4 py-2.5 text-center text-sm font-semibold text-white">
+            Sin conexión. Ves lo último que cargó; los pedidos nuevos se guardan y salen al volver.
+            Cobrar y cambiar estados esperan a la señal.
+          </p>
+        )}
+        <ColaPedidos />
         {/* Cada pantalla entra subiendo un poco. Sin animación de salida: en
             sala, esperar a que se vaya la anterior es tiempo perdido. */}
         <motion.div

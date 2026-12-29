@@ -60,6 +60,8 @@ class TableResource extends JsonResource
             'session_code' => $codigo,
             'call_type'    => $this->call_type,
             'called_at'    => $this->called_at,
+            // Mesa compartida de la plazoleta: la atiende cualquier local del lote.
+            'shared'       => $this->food_court_id !== null,
             'zone'         => $this->whenLoaded('zone', fn() => $this->zone ? [
                 'id'   => $this->zone->id,
                 'name' => $this->zone->name,

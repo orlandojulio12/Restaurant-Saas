@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { interpretarError } from '../../api/client'
 import {
@@ -17,9 +17,13 @@ import {
 import { dinero } from '../../lib/formato'
 import { useSesion } from '../auth/SesionContext'
 import FormIngrediente from './FormIngrediente'
+import FormMerma from './FormMerma'
+import ListaCompras from './ListaCompras'
+import ListaMargenes from './ListaMargenes'
+import ListaVencimientos from './ListaVencimientos'
 import FormMovimiento from './FormMovimiento'
 
-type Seccion = 'ingredientes' | 'movimientos'
+type Seccion = 'ingredientes' | 'compras' | 'margenes' | 'vencimientos' | 'movimientos'
 
 const TIPO_MOVIMIENTO: Record<Movimiento['type'], { texto: string; clase: string }> = {
   in: { texto: 'Entrada', clase: 'bg-listo-suave text-listo' },
@@ -40,7 +44,11 @@ export default function Inventario() {
   const moneda = sesion?.restaurante.currency ?? 'COP'
   const clienteQuery = useQueryClient()
 
-  const [seccion, setSeccion] = useState<Seccion>('ingredientes')
+  // `?seccion=margenes` llega desde el aviso de Inicio.
+  const [params] = useSearchParams()
+  const [seccion, setSeccion] = useState<Seccion>(
+    (['compras', 'margenes', 'vencimientos', 'movimientos'] as const).find((v) => v === params.get('seccion')) ?? 'ingredientes',
+  )
 
   // Un producto sin receta no descuenta nada al venderse: el inventario deja
   // de reflejar la realidad sin avisar. No se obliga a tener receta —hay
@@ -63,6 +71,10 @@ export default function Inventario() {
   const [error, setError] = useState<string | null>(null)
   const [editando, setEditando] = useState<Ingrediente | null | 'nuevo'>(null)
   const [moviendo, setMoviendo] = useState<Ingrediente | null>(null)
+  const [mermando, setMermando] = useState(false)
+
+  // La cifra que convence de anotar la merma: lo perdido este mes, en dinero.
+  const merma = useQuery({ queryKey: ['merma-mes'], queryFn: gestionInventario.mermaDelMes })
 
   const ingredientes = useQuery({
     queryKey: ['ingredientes'],
@@ -78,6 +90,10 @@ export default function Inventario() {
   const refrescar = () => {
     clienteQuery.invalidateQueries({ queryKey: ['ingredientes'] })
     clienteQuery.invalidateQueries({ queryKey: ['movimientos'] })
+    clienteQuery.invalidateQueries({ queryKey: ['merma-mes'] })
+    clienteQuery.invalidateQueries({ queryKey: ['compras'] })
+    clienteQuery.invalidateQueries({ queryKey: ['margenes'] })
+    clienteQuery.invalidateQueries({ queryKey: ['vencimientos'] })
   }
 
   const borrar = useMutation({
@@ -119,11 +135,29 @@ export default function Inventario() {
               ? `${enAlerta} ingrediente${enAlerta === 1 ? '' : 's'} bajo mínimo`
               : 'Todo por encima del mínimo.'}
           </p>
+          {merma.data && merma.data.month_count > 0 && (
+            <p className="cifras mt-1 text-sm text-piedra-600">
+              Merma este mes:{' '}
+              <strong className="text-cancelado">{dinero(merma.data.month_cost, moneda)}</strong>
+              {merma.data.by_reason[0] && ` · sobre todo «${merma.data.by_reason[0].reason}»`}
+            </p>
+          )}
         </div>
 
-        {seccion === 'ingredientes' && (
-          <BotonPrimario onClick={() => setEditando('nuevo')}>+ Ingrediente</BotonPrimario>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {(ingredientes.data?.length ?? 0) > 0 && (
+            <button
+              onClick={() => setMermando(true)}
+              className="min-h-11 rounded-xl px-4 text-sm font-semibold text-cancelado ring-1 ring-cancelado/40
+                         transition hover:bg-cancelado-suave"
+            >
+              Registrar merma
+            </button>
+          )}
+          {seccion === 'ingredientes' && (
+            <BotonPrimario onClick={() => setEditando('nuevo')}>+ Ingrediente</BotonPrimario>
+          )}
+        </div>
       </header>
 
       <Pestanas
@@ -131,6 +165,9 @@ export default function Inventario() {
         onCambio={setSeccion}
         opciones={[
           { valor: 'ingredientes', texto: 'Ingredientes', contador: ingredientes.data?.length },
+          { valor: 'compras', texto: 'Compras' },
+          { valor: 'margenes', texto: 'Márgenes' },
+          { valor: 'vencimientos', texto: 'Vencimientos' },
           { valor: 'movimientos', texto: 'Movimientos' },
         ]}
       />
@@ -249,6 +286,18 @@ export default function Inventario() {
         </>
       )}
 
+      {seccion === 'compras' && (
+        <ListaCompras
+          ingredientes={ingredientes.data ?? []}
+          moneda={moneda}
+          onEntrada={setMoviendo}
+        />
+      )}
+
+      {seccion === 'margenes' && <ListaMargenes moneda={moneda} />}
+
+      {seccion === 'vencimientos' && <ListaVencimientos moneda={moneda} />}
+
       {seccion === 'movimientos' && (
         <ListaMovimientos
           movimientos={movimientos.data?.data ?? []}
@@ -262,6 +311,22 @@ export default function Inventario() {
           onCerrar={() => setEditando(null)}
           onGuardado={() => {
             setEditando(null)
+            refrescar()
+          }}
+        />
+      )}
+
+      {mermando && (
+        <FormMerma
+          // Sin receta no hay qué descontar; esos se cuentan como ingrediente.
+          productos={(productos.data ?? []).filter(
+            (p) => !(recetas.data ?? []).some((sin) => sin.id === p.id),
+          )}
+          ingredientes={(ingredientes.data ?? []).filter((i) => i.is_active)}
+          moneda={moneda}
+          onCerrar={() => setMermando(false)}
+          onGuardado={() => {
+            setMermando(false)
             refrescar()
           }}
         />

@@ -14,6 +14,7 @@ class Payment extends Model
         'method',
         'amount',
         'change_amount',
+        'tip_amount',
         'reference',
         'status',
         'notes',
@@ -24,6 +25,7 @@ class Payment extends Model
         return [
             'amount'        => 'decimal:2',
             'change_amount' => 'decimal:2',
+            'tip_amount'    => 'decimal:2',
         ];
     }
 

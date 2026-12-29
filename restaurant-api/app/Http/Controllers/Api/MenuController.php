@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\CargaCocina;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Restaurant;
@@ -21,8 +22,12 @@ class MenuController extends Controller
             ->where('is_active', true)
             ->firstOrFail();
 
+        // Con el menú exprés encendido no salen los platos lentos.
+        $expreso = app(CargaCocina::class)->limiteExpreso($restaurant->id);
+
         $categories = Category::with([
                 'products' => fn($q) => $q->where('is_available', true)
+                    ->when($expreso !== null, fn($q) => $q->where('preparation_time', '<=', $expreso))
                     ->orderBy('sort_order')
                     ->with(['additionalGroups.additionals' => fn($q) => $q->where('is_available', true)]),
             ])
@@ -59,6 +64,8 @@ class MenuController extends Controller
             ],
             // null si el QR no corresponde a ninguna mesa de este restaurante.
             'table'      => $mesa,
+            // La carta lo dice para que no extrañe que falten platos.
+            'express'    => $expreso !== null,
             // Para que la carta sepa si tiene que pedir el código de la mesa.
             'table_code_required' => $this->sesion->requiereCodigo($restaurant->id),
             'categories' => $categories->map(fn($cat) => [
@@ -72,6 +79,8 @@ class MenuController extends Controller
                     'image_url'        => $p->image_url,
                     'price'            => $p->price,
                     'preparation_time' => $p->preparation_time,
+                    // Se ofrece en el carrito («¿Algo más?»); lo elige el dueño.
+                    'is_suggested'     => (bool) $p->is_suggested,
                     'additional_groups'=> $p->additionalGroups->map(fn($g) => [
                         'id'             => $g->id,
                         'name'           => $g->name,
@@ -104,7 +113,7 @@ class MenuController extends Controller
             ->where('qr_code', $qrCode)
             ->firstOrFail();
 
-        if (!$this->sesion->requiereCodigo($restaurant->id)) {
+        if (!$this->sesion->requiereCodigoEn($mesa)) {
             return response()->json(['code' => null]);
         }
 
@@ -197,12 +206,28 @@ class MenuController extends Controller
             ->oldest()
             ->get();
 
-        return response()->json([
+        return response()->json(self::cuentaPublica($mesa, $pedidos));
+    }
+
+    /**
+     * La cuenta de una mesa tal como la ve el comensal. La comparten la carta de
+     * un local y la del lote, que solo se diferencian en cómo encuentran la mesa.
+     *
+     * @param \Illuminate\Support\Collection<int, Order> $pedidos
+     */
+    public static function cuentaPublica(RestaurantTable $mesa, $pedidos): array
+    {
+        return [
             'table'  => ['id' => $mesa->id, 'number' => $mesa->number],
             // El aviso al mesero que sigue sin atender: 'waiter', 'bill' o null.
             'call_type' => $mesa->call_type,
             'orders' => $pedidos->values()->map(fn($pedido, $i) => [
                 'id'         => $pedido->id,
+                // En una mesa de plazoleta cada ronda es de un local: el
+                // comensal tiene que saber a qué cocina fue cada cosa.
+                'restaurant' => $pedido->relationLoaded('restaurant') && $pedido->restaurant
+                    ? ['name' => $pedido->restaurant->name, 'slug' => $pedido->restaurant->slug]
+                    : null,
                 // Número de ronda dentro de la mesa, que es como lo cuenta el
                 // comensal: "lo que pedimos primero" y no el id global.
                 'round'      => $i + 1,
@@ -212,10 +237,17 @@ class MenuController extends Controller
                 'total'      => $pedido->total,
                 'created_at' => $pedido->created_at,
                 'items'      => $pedido->items->map(fn($item) => [
+                    // Para «Pedir igual»: la carta lo busca en lo que hoy se
+                    // vende, así que un plato retirado simplemente no lo ofrece.
+                    'product_id'     => $item->product_id,
+                    'additional_ids' => $item->additionals->pluck('additional_id')->filter()->values(),
                     'name'        => $item->product_name,
                     'quantity'    => $item->quantity,
                     'subtotal'    => $item->subtotal,
                     'additionals' => $item->additionals->pluck('additional_name'),
+                    // Plato compartido: entre cuántos, y si esta línea es una parte.
+                    'shared_parts' => $item->shared_parts,
+                    'is_share'     => $item->shared_from_id !== null,
                 ]),
             ]),
             // Lo que le toca a cada uno. El comensal quiere saber lo suyo, no
@@ -225,6 +257,6 @@ class MenuController extends Controller
             // Sin impuestos ni descuentos: es una referencia para el comensal,
             // no la cuenta definitiva. Esa la cierra la caja.
             'total'  => round($pedidos->sum(fn($p) => (float) $p->total), 2),
-        ]);
+        ];
     }
 }

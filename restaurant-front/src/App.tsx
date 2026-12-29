@@ -12,16 +12,21 @@ import type { Rol } from './api/tipos'
 // QR no tiene por qué bajarse el panel entero.
 const Portada = lazy(() => import('./features/portada/Portada'))
 const MenuPublico = lazy(() => import('./features/publico/MenuPublico'))
+const CartaLote = lazy(() => import('./features/publico/CartaLote'))
 const Entrar = lazy(() => import('./features/auth/Entrar'))
 const Registro = lazy(() => import('./features/auth/Registro'))
+const Recuperar = lazy(() => import('./features/auth/Recuperar'))
+const Restablecer = lazy(() => import('./features/auth/Restablecer'))
 const Cocina = lazy(() => import('./features/cocina/Cocina'))
 const Inventario = lazy(() => import('./features/inventario/Inventario'))
 const Menu = lazy(() => import('./features/menu/Menu'))
+const CartaDesdeFoto = lazy(() => import('./features/menu/CartaDesdeFoto'))
 const Mesas = lazy(() => import('./features/mesas/Mesas'))
 const Finanzas = lazy(() => import('./features/finanzas/Finanzas'))
 const Inicio = lazy(() => import('./features/inicio/Inicio'))
 const Ajustes = lazy(() => import('./features/ajustes/Ajustes'))
 const QrDelLocal = lazy(() => import('./features/ajustes/QrDelLocal'))
+const Caja = lazy(() => import('./features/caja/Caja'))
 const Clientes = lazy(() => import('./features/clientes/Clientes'))
 const Cobrar = lazy(() => import('./features/pedidos/Cobrar'))
 const NuevoPedido = lazy(() => import('./features/pedidos/NuevoPedido'))
@@ -54,9 +59,13 @@ export default function App() {
 
           {/* Pública: la abre el comensal desde el QR, sin sesión ni panel. */}
           <Route path="/m/:slug" element={<MenuPublico />} />
+          <Route path="/p/:slug" element={<CartaLote />} />
 
           <Route path="/entrar" element={<SoloInvitados><Entrar /></SoloInvitados>} />
           <Route path="/registro" element={<SoloInvitados><Registro /></SoloInvitados>} />
+          <Route path="/recuperar" element={<SoloInvitados><Recuperar /></SoloInvitados>} />
+          {/* Sin SoloInvitados: el enlace del correo puede abrirse con otra sesión abierta. */}
+          <Route path="/restablecer" element={<Restablecer />} />
 
           <Route element={<Protegida><Layout /></Protegida>}>
             <Route path="/inicio" element={<Inicio />} />
@@ -67,9 +76,11 @@ export default function App() {
             <Route path="/pedidos/:id/cobrar" element={<Cobrar />} />
             <Route path="/cocina" element={<Cocina />} />
             <Route path="/menu" element={<Menu />} />
+            <Route path="/menu/desde-foto" element={<CartaDesdeFoto />} />
             <Route path="/inventario" element={<Inventario />} />
             <Route path="/reportes" element={<Reportes />} />
             <Route path="/finanzas" element={<Finanzas />} />
+            <Route path="/caja" element={<Caja />} />
             <Route path="/clientes" element={<Clientes />} />
             <Route path="/ajustes" element={<Ajustes />} />
             <Route path="/ajustes/qr" element={<QrDelLocal />} />

@@ -98,6 +98,18 @@ class RepartoCuentaTest extends TestCase
         $this->assertSame(50000, $json[1]['total']);
     }
 
+    public function test_cada_linea_dice_que_producto_es_para_pedir_igual(): void
+    {
+        $this->pedido('Ana', 25000);
+
+        // «Pedir igual» lo busca en la carta por este id; sin él solo
+        // tendría el nombre, que cambia si el restaurante edita el plato.
+        $this->getJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}")
+            ->assertOk()
+            ->assertJsonPath('orders.0.items.0.product_id', $this->producto->id)
+            ->assertJsonPath('orders.0.items.0.additional_ids', []);
+    }
+
     public function test_el_mismo_nombre_escrito_distinto_es_la_misma_persona(): void
     {
         $this->pedido('Ana', 25000);
@@ -320,6 +332,86 @@ class RepartoCuentaTest extends TestCase
         ])
             ->assertStatus(422)
             ->assertJsonPath('proposed.0', $ana->id);
+    }
+
+    // ── Un plato compartido ──────────────────────────────────────────────────
+
+    public function test_dividir_un_plato_reparte_su_precio_entre_los_comensales(): void
+    {
+        $ana  = $this->pedido('Ana', 25000);
+        $item = $ana->items()->first();
+
+        Sanctum::actingAs($this->cajero);
+
+        // 25.000 entre tres, en pesos enteros: 8.333 a cada uno de los otros y 8.334 a Ana.
+        $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['Luis', 'luis', 'Marta']])
+            ->assertCreated()
+            ->assertJsonCount(2, 'shares')
+            ->assertJsonPath('order.items.0.shared_parts', 3)
+            ->assertJsonPath('order.total', '8334.00');
+
+        $this->getJson("/api/menu/el-rincon/mesa/{$this->mesa->qr_code}")
+            ->assertOk()
+            ->assertJsonPath('diners.0.diner_name', 'Ana')
+            ->assertJsonPath('diners.0.total', 8334)
+            ->assertJsonPath('diners.1.total', 8333)
+            ->assertJsonPath('diners.2.total', 8333);
+
+        // El plato se descuenta y se cuenta una sola vez.
+        $this->assertSame(1, (int) OrderItem::sum('quantity'));
+        $this->assertEquals(25000, round((float) OrderItem::sum('subtotal'), 2));
+    }
+
+    public function test_la_parte_de_cada_uno_se_cobra_aparte(): void
+    {
+        $ana  = $this->pedido('Ana', 30000);
+        $item = $ana->items()->first();
+
+        Sanctum::actingAs($this->cajero);
+
+        $luis = $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['Luis']])
+            ->json('shares.0.id');
+
+        $this->postJson("/api/payments/table/{$this->mesa->id}", [
+            'method' => 'cash', 'amount' => 15000, 'order_ids' => [$luis],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('pending.0.diner_name', 'Ana')
+            ->assertJsonPath('pending.0.total', 15000);
+    }
+
+    public function test_no_se_divide_dos_veces_ni_una_propuesta_ni_con_uno_mismo(): void
+    {
+        $ana  = $this->pedido('Ana', 20000);
+        $item = $ana->items()->first();
+
+        Sanctum::actingAs($this->cajero);
+
+        $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['ana']])->assertStatus(422);
+
+        $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['Luis']])->assertCreated();
+        $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['Marta']])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Ese plato ya está dividido.');
+
+        $propuesta = $this->pedido('Pepe', 10000);
+        $propuesta->update(['status' => 'proposed']);
+        $otro = $propuesta->items()->first();
+
+        $this->postJson("/api/orders/{$propuesta->id}/items/{$otro->id}/split", ['diners' => ['Luis']])->assertStatus(422);
+    }
+
+    public function test_la_cocina_no_divide_platos(): void
+    {
+        $ana  = $this->pedido('Ana', 20000);
+        $item = $ana->items()->first();
+
+        Sanctum::actingAs(User::create([
+            'restaurant_id' => $this->restaurant->id, 'name' => 'Cocina', 'email' => 'cocina@test.com',
+            'password' => 'password', 'role' => 'kitchen',
+        ]));
+
+        $this->postJson("/api/orders/{$ana->id}/items/{$item->id}/split", ['diners' => ['Luis']])->assertForbidden();
     }
 
     private function pedido(?string $comensal, float $total): Order

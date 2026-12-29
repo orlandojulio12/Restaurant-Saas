@@ -53,7 +53,7 @@ export default function Registro() {
   }
 
   return (
-    <Marco titulo="Crea tu carta" bajada="Plan Gratis, sin tarjeta.">
+    <Marco titulo="Crea tu carta" bajada="14 días de Pro gratis, sin tarjeta.">
       <form
         onSubmit={(e) => {
           e.preventDefault()

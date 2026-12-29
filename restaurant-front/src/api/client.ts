@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios'
+import { esFalloDeRed, marcarSinConexion } from '../lib/conexion'
 
 /**
  * Cliente HTTP del panel.
@@ -24,6 +25,8 @@ export function leerToken(): string | null {
 
 export function borrarToken() {
   localStorage.removeItem(CLAVE_TOKEN)
+  // La sesión recordada para abrir sin señal (SesionContext) va con el token.
+  localStorage.removeItem('rd_sesion')
 }
 
 api.interceptors.request.use((config) => {
@@ -89,7 +92,7 @@ export function interpretarError(error: unknown): FalloApi {
  */
 // `/plazoleta` tiene sesión propia (clientePlazoleta): un token de restaurante
 // caducado no debe sacar de allí al administrador del lote.
-const RUTAS_PUBLICAS = ['/entrar', '/registro', '/m/', '/plazoleta', '/plataforma']
+const RUTAS_PUBLICAS = ['/entrar', '/registro', '/recuperar', '/restablecer', '/m/', '/p/', '/plazoleta', '/plataforma']
 
 function enRutaPublica(): boolean {
   // La portada se compara exacta: con `startsWith('/')` todo sería público.
@@ -102,6 +105,10 @@ function enRutaPublica(): boolean {
 api.interceptors.response.use(
   (respuesta) => respuesta,
   (error: AxiosError) => {
+    // Sin respuesta: el wifi del local puede estar encendido y el internet
+    // caído, cosa que el navegador no nota. Así el panel lo sabe y pausa.
+    if (esFalloDeRed(error)) marcarSinConexion()
+
     if (error.response?.status === 401 && !enRutaPublica()) {
       borrarToken()
       window.location.assign('/entrar?expirada=1')

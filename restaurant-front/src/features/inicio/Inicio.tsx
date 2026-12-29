@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import AvisoCarga from '../cocina/AvisoCarga'
 import { Link } from 'react-router-dom'
 import { finanzasApi, reportesApi } from '../../api/analitica'
 import { gestionAjustes, gestionInventario } from '../../api/gestion'
@@ -54,6 +55,18 @@ export default function Inicio() {
     enabled: tienePlan('inventory'),
   })
 
+  const margenes = useQuery({
+    queryKey: ['margenes'],
+    queryFn: gestionInventario.margenes,
+    enabled: tienePlan('inventory'),
+  })
+
+  const vencimientos = useQuery({
+    queryKey: ['vencimientos', 'inicio'],
+    queryFn: () => gestionInventario.vencimientos(1),
+    enabled: tienePlan('inventory'),
+  })
+
   const diario = useQuery({
     queryKey: ['reportes', 'diario', 'inicio'],
     queryFn: () => reportesApi.diario(ultimosDias(14)),
@@ -68,6 +81,8 @@ export default function Inicio() {
 
   const porConfirmar = propuestas.data?.data.length ?? 0
   const bajoMinimo = alertas.data?.count ?? 0
+  const enRojo = margenes.data?.red_count ?? 0
+  const porVencer = vencimientos.data?.batches.length ?? 0
 
   const avisos = [
     porConfirmar > 0 && {
@@ -94,6 +109,22 @@ export default function Inicio() {
       accion: 'Ver inventario',
       tono: 'border-atencion bg-pendiente-suave text-atencion',
     },
+    porVencer > 0 && {
+      clave: 'vencimientos',
+      texto: `${porVencer} lote${porVencer === 1 ? '' : 's'} vencido${porVencer === 1 ? '' : 's'} o por vencer mañana`,
+      detalle: 'Úsalo primero en cocina, o regístralo como merma si ya no sirve.',
+      a: '/inventario?seccion=vencimientos',
+      accion: 'Ver vencimientos',
+      tono: 'border-atencion bg-pendiente-suave text-atencion',
+    },
+    enRojo > 0 && {
+      clave: 'margen',
+      texto: `${enRojo} plato${enRojo === 1 ? '' : 's'} con el margen en rojo`,
+      detalle: `Los ingredientes se llevan más del ${margenes.data?.target} % del precio.`,
+      a: '/inventario?seccion=margenes',
+      accion: 'Ver márgenes',
+      tono: 'border-urgente bg-cancelado-suave text-urgente',
+    },
   ].filter(Boolean) as {
     clave: string
     texto: string
@@ -114,6 +145,8 @@ export default function Inicio() {
         </h1>
         <p className="text-sm text-piedra-500">{fechaLarga()}</p>
       </header>
+
+      <AvisoCarga />
 
       {/* Atención: lo único de esta pantalla que pide acción. */}
       <section className="mb-6" aria-label="Avisos">

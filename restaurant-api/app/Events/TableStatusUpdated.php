@@ -17,6 +17,15 @@ class TableStatusUpdated implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
+        // Una mesa de plazoleta no es de nadie: avisa a la sala de cada local
+        // del lote, que es donde la miran sus meseros.
+        if ($this->table->food_court_id !== null) {
+            return \App\Models\Restaurant::where('food_court_id', $this->table->food_court_id)
+                ->pluck('id')
+                ->map(fn($id) => new PrivateChannel("restaurant.{$id}.tables"))
+                ->all();
+        }
+
         return [
             new PrivateChannel("restaurant.{$this->table->restaurant_id}.tables"),
         ];

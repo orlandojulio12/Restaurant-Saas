@@ -24,11 +24,23 @@ class TableController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $restaurantId = $request->input('restaurant_id');
+        $restaurant   = Restaurant::findOrFail($restaurantId);
+
+        // Un local de plazoleta no tiene mesas propias: su sala es la del lote.
+        // De cada mesa ve si está ocupada y quién llama —eso es de la sala—,
+        // pero de los pedidos solo los suyos: lo que vende el local de al lado
+        // no es asunto suyo, igual que el lote no ve las ventas de nadie.
         $tables = RestaurantTable::with(['zone', 'orders' => fn($q) =>
                 $q->whereNotIn('status', Order::TERMINALES)
+                  ->where('restaurant_id', $restaurantId)
                   ->with('items')
             ])
-            ->where('restaurant_id', $request->input('restaurant_id'))
+            ->when(
+                $restaurant->esDePlazoleta(),
+                fn($q) => $q->where('food_court_id', $restaurant->food_court_id),
+                fn($q) => $q->where('restaurant_id', $restaurantId),
+            )
             ->orderBy('number')
             ->get();
 
@@ -72,7 +84,7 @@ class TableController extends Controller
     {
         abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
-        return $this->conPedidos($table);
+        return $this->conPedidos($table, (int) $request->input('restaurant_id'));
     }
 
     public function update(Request $request, RestaurantTable $table): JsonResponse
@@ -111,7 +123,7 @@ class TableController extends Controller
 
         $this->sesion->atender($table);
 
-        return $this->conPedidos($table);
+        return $this->conPedidos($table, (int) $request->input('restaurant_id'));
     }
 
     /** Borra el código: el siguiente que escanee abre la mesa de nuevo. */
@@ -122,7 +134,7 @@ class TableController extends Controller
         $this->sesion->cerrar($table);
         event(new TableStatusUpdated($table));
 
-        return $this->conPedidos($table);
+        return $this->conPedidos($table, (int) $request->input('restaurant_id'));
     }
 
     /**
@@ -137,10 +149,14 @@ class TableController extends Controller
         );
     }
 
-    private function conPedidos(RestaurantTable $table): JsonResponse
+    private function conPedidos(RestaurantTable $table, ?int $restaurantId = null): JsonResponse
     {
+        // En una mesa compartida, el total y los pedidos son solo los del local
+        // que pregunta, igual que en el plano.
         $table->load(['zone', 'orders' => fn($q) =>
-            $q->whereNotIn('status', Order::TERMINALES)->with('items')
+            $q->whereNotIn('status', Order::TERMINALES)
+                ->when($restaurantId, fn($q) => $q->where('restaurant_id', $restaurantId))
+                ->with('items')
         ]);
 
         return response()->json(new TableResource($table));
@@ -150,7 +166,9 @@ class TableController extends Controller
     {
         abort_unless($request->user()->puedeAtenderMesa($table), 403);
 
+        // Solo los del local: en una mesa compartida también hay pedidos de otros.
         $orders = Order::with(['items.additionals', 'user'])
+            ->where('restaurant_id', $request->input('restaurant_id'))
             ->where('table_id', $table->id)
             ->whereIn('status', Order::ACTIVOS)
             ->latest()

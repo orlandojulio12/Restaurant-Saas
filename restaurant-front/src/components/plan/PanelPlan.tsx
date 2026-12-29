@@ -75,6 +75,9 @@ function Contenido({
   // Solo la última resuelta importa: una nota de rechazo de hace un año ya no dice nada.
   const ultima = datos.requests.find((r) => r.status !== 'pending')
   const precioActual = actual?.price_monthly ?? 0
+  const enPrueba = Boolean(datos.subscription?.is_trial)
+  // La prueba gratis no es un pago: no va en la lista de lo pagado.
+  const pagos = datos.history.filter((h) => !h.is_trial)
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,7 +92,13 @@ function Contenido({
             </p>
             <h2 className="mt-1 text-2xl font-extrabold text-tinta">{actual?.display_name ?? 'Gratis'}</h2>
             <p className="mt-1 text-sm text-tinta-suave">
-              {datos.subscription ? (
+              {datos.subscription?.is_trial ? (
+                <>
+                  Prueba gratis hasta el <strong className="text-tinta">{fecha(datos.subscription.expires_at)}</strong>
+                  {' · '}
+                  {datos.subscription.days_left === 1 ? 'queda 1 día' : `quedan ${datos.subscription.days_left} días`}
+                </>
+              ) : datos.subscription ? (
                 <>
                   Pagado hasta el <strong className="text-tinta">{fecha(datos.subscription.expires_at)}</strong>
                   {' · '}
@@ -102,7 +111,7 @@ function Contenido({
               )}
             </p>
           </div>
-          {precioActual > 0 && (
+          {precioActual > 0 && !datos.subscription?.is_trial && (
             <p className="cifras text-right text-tinta">
               <span className="text-xl font-extrabold">{dinero(precioActual, moneda)}</span>
               <span className="block text-xs text-tinta-suave">al mes</span>
@@ -116,6 +125,21 @@ function Contenido({
           ))}
         </ul>
       </section>
+
+      {/* ── La prueba gratis ───────────────────────────────────────── */}
+      {datos.subscription?.is_trial && !pendiente && (
+        <section
+          role="status"
+          className="rounded-[14px] border border-champana bg-white p-4 text-sm text-tinta-suave"
+        >
+          <p className="font-semibold text-tinta">Estás probando {actual?.display_name ?? 'Pro'} gratis</p>
+          <p className="mt-1">
+            Al terminar la prueba vuelves al plan Gratis: no se cobra nada ni se borra nada, solo se
+            apagan las funciones de pago. Para seguir con ellas, pide un plan abajo antes del{' '}
+            {fecha(datos.subscription.expires_at)}.
+          </p>
+        </section>
+      )}
 
       {/* ── Lo que está en curso ───────────────────────────────────── */}
       {pendiente && (
@@ -181,8 +205,11 @@ function Contenido({
         <ul className="grid gap-3 md:grid-cols-3">
           {datos.available.map((p) => {
             const esActual = p.id === actual?.id
-            const esMayor = p.price_monthly > precioActual
-            const renovable = esActual && precioActual > 0
+            // En la prueba gratis se compara con el plan al que caería, el
+            // gratuito: igual que el backend, que deja pedir cualquiera de pago.
+            const base = enPrueba ? 0 : precioActual
+            const esMayor = p.price_monthly > base
+            const renovable = esActual && precioActual > 0 && !enPrueba
             const precio = ciclo === 'yearly' ? p.price_yearly : p.price_monthly
             const ahorro = p.price_monthly * 12 - p.price_yearly
 
@@ -197,7 +224,7 @@ function Contenido({
                   <h3 className="font-bold text-tinta">{p.display_name}</h3>
                   {esActual && (
                     <span className="rounded-full bg-verde px-2.5 py-0.5 text-xs font-semibold text-marfil">
-                      Tu plan
+                      {enPrueba ? 'Lo estás probando' : 'Tu plan'}
                     </span>
                   )}
                 </div>
@@ -235,7 +262,7 @@ function Contenido({
                     </BotonPrimario>
                   ) : (
                     <p className="flex min-h-12 items-center justify-center text-sm text-tinta-suave">
-                      {esActual ? 'Es el que tienes' : 'Incluido en el tuyo'}
+                      {esActual ? 'Es el que tienes' : enPrueba ? 'Al terminar la prueba' : 'Incluido en el tuyo'}
                     </p>
                   )}
                 </div>
@@ -249,11 +276,11 @@ function Contenido({
       </section>
 
       {/* ── Lo que ya pagó ─────────────────────────────────────────── */}
-      {datos.history.length > 0 && (
+      {pagos.length > 0 && (
         <section>
           <h2 className="mb-2 text-lg font-bold text-tinta">Pagos registrados</h2>
           <ul className="divide-y divide-linea rounded-[14px] border border-linea bg-white">
-            {datos.history.map((h, i) => (
+            {pagos.map((h, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <span className="text-tinta">
                   <strong className="font-semibold">{nombrePlan(h.plan, datos.available)}</strong>{' '}
@@ -448,6 +475,7 @@ function incluye(p: PlanPublico): string[] {
     ...(p.has_inventory ? ['Inventario por ingredientes'] : []),
     ...(p.has_reports ? ['Reportes de ventas'] : []),
     ...(p.has_financials ? ['Módulo financiero'] : []),
+    ...(p.has_menu_import ? ['Carta desde una foto'] : []),
   ]
 }
 

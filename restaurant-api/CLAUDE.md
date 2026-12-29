@@ -17,15 +17,15 @@ restaurant-api/
     │   ├── Console/Commands/ GenerateDailySummaries.php
     │   ├── Events/           4 eventos de broadcast
     │   ├── Http/
-    │   │   ├── Controllers/Api/  25 controladores
+    │   │   ├── Controllers/Api/  27 controladores
     │   │   ├── Middleware/   RestaurantScope, FoodCourtScope, PlatformScope, EnsureUserRole, EnsurePlanFeature
     │   │   └── Resources/    5 API Resources
     │   ├── Jobs/             GenerateDailySummary.php
-    │   ├── Models/           26 modelos
-    │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, …
-    ├── database/migrations/  37 migraciones
+    │   ├── Models/           31 modelos
+    │   └── Services/         Inventory, MesaSesion, Order, Plan, Image, Whatsapp, Carta, …
+    ├── database/migrations/  48 migraciones
     ├── database/seeders/     Plan, Restaurant, User, Menu, Table
-    ├── tests/Feature/        40 archivos en Feature · 431 tests en total
+    ├── tests/Feature/        53 archivos en Feature · 525 tests en total
     └── routes/api.php, channels.php, console.php
 ```
 
@@ -97,9 +97,12 @@ mesa junta pedidos de otros locales. La usan ver, `orders`, `atender` y
 local de plazoleta no crea mesas: `POST /tables` responde 422 «Las mesas de este
 local son de la plazoleta.».
 
-**Crear un pedido desde el panel solo admite una mesa propia.** `POST /orders` con
-un `table_id` de otro restaurante o de la plazoleta da 422 en `table_id` («Esa
-mesa no es de este local.»). La fase 3 lo relajará a `puedeAtenderMesa()`.
+**Crear un pedido desde el panel admite las mesas que `puedeAtenderMesa()` deja**:
+las propias y las compartidas del lote. Otra da 422 en `table_id` («Esa mesa no
+es de este local.»). Ver, cobrar y los pedidos de la mesa (`/tables/{id}`,
+`/tables/{id}/orders`, `/payments/table/{id}`) **filtran siempre por el
+`restaurant_id` del que pregunta**: en una mesa compartida hay pedidos de otros
+locales y ninguno debe ver ni cobrar los ajenos.
 
 **Las imágenes de `PUT /settings` solo se suben como archivo** (`logo`, `cover`):
 `logo_url` y `cover_url` se ignoran, y al reemplazar solo se borra lo que está en
@@ -109,8 +112,8 @@ mesa no es de este local.»). La fase 3 lo relajará a `puedeAtenderMesa()`.
 
 **Alta de un restaurante.** `POST /api/auth/register` es la puerta de entrada al
 servicio: crea el restaurante, su primer usuario admin y los ajustes iniciales en
-una transacción, y devuelve un token para entrar sin iniciar sesión aparte. Plan
-`free` por defecto; el slug se deriva del nombre y admite sufijo si está ocupado.
+una transacción, y devuelve un token para entrar sin iniciar sesión aparte. Arranca
+probando Pro 14 días (ver *Suscripciones*); el slug se deriva del nombre y admite sufijo si está ocupado.
 Ruta pública, 10 altas por hora (los locales de un lote se registran el mismo día
 desde el mismo wifi). Con `food_court_code` (opcional) el local nace dentro de esa
 plazoleta y hereda su `currency` y `timezone`, ignorando las del body; la sesión
@@ -126,6 +129,17 @@ en `food_court_code`; antes de buscarlo se recorta y se pasa a mayúsculas.
 - Rechaza usuarios con `is_active = false` (403) y actualiza `last_login_at`.
 - `GET /api/auth/me`, `POST /api/auth/logout` (borra el token actual, 204).
 - Roles: enum en `users.role` → `admin | waiter | kitchen | cashier`.
+
+**Recuperar la contraseña** (`PasswordResetController`). `POST /auth/forgot-password`
+(5 por hora, prefijo `recuperar`) manda **un correo con un enlace por cada
+restaurante** en el que ese correo tiene un usuario activo, porque el email es
+único por restaurante. Responde lo mismo exista o no la cuenta, y un fallo del
+envío va al log sin cambiar la respuesta. El token se guarda como sha256 en
+`user_password_resets` —no en `password_reset_tokens` de Laravel, que va por
+email—, dura 60 minutos, sirve una vez y pedir otro anula el anterior.
+`POST /auth/reset-password` cambia la contraseña y **borra todos los tokens de
+Sanctum** del usuario. El enlace sale de `config('app.frontend_url')`, el primer
+origen de `FRONTEND_URL`.
 
 **Un correo puede administrar varios restaurantes**, porque el email es único por
 restaurante y no globalmente. Cuando eso ocurre, el login devuelve **409** con la
@@ -160,6 +174,40 @@ Un local o una mesa de otra plazoleta dan **404**, no 403. Las imágenes solo se
 suben como archivo (`logo`, `cover`, en `multipart/form-data` con `POST` +
 `_method=PUT`) y se quitan con `remove_logo` / `remove_cover`; `logo_url` y
 `cover_url` se ignoran.
+
+## La carta del lote (plazoleta, fase 3)
+
+Rutas públicas de `LotePublicoController`, gemelas de las de la carta de un local:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /lote/{slug}?qr=` | lote, mesa, `table_code_required`, `staff_cross_orders` y locales activos (`name, slug, logo_url, brand_color`) |
+| `GET /lote/{slug}/mesa/{qr}?code=` | la cuenta de la mesa con los pedidos de **todos** los locales; cada ronda trae `restaurant {name, slug}` |
+| `POST /lote/{slug}/mesa/{qr}/abrir`, `…/llamar` | lo mismo que en un local; el aviso sale en la sala de todos |
+| `POST /orders/lote` | `food_court_slug`, `qr_code`, `code`, `items`… → `{orders: [...]}`, uno por local |
+
+La carta de cada local sigue saliendo de `GET /menu/{slug}`. La cuenta la arma
+`MenuController::cuentaPublica()`, compartida por las dos cartas.
+
+- **El pedido es todo o nada.** Se comprueban primero todos los locales —que el
+  plato sea de un local activo del lote, el cupo diario de cada plan, el menú
+  exprés de cada cocina («La cocina de Sushi está a tope…»)— y solo después se
+  crean, en una transacción.
+- **Las reglas son las del lote**: `MesaSesion::requiereCodigoEn()` lee
+  `table_code_required` en una mesa compartida (no el `qr_table_code` del
+  local), y el estado inicial sale de `waiter_confirm`, no de `qr_confirm`.
+- **Pedido cruzado.** `POST /orders` acepta `restaurant_slug` en una mesa
+  compartida si el lote tiene `staff_cross_orders`: el pedido es del otro local,
+  con `user_id` nulo (un usuario de otro restaurante descuadraría sus reportes
+  por mesero) y la nota «Tomado por {nombre} de {local}». No admite `customer_id`,
+  que es de la agenda del local propio. Sin la regla, 422 en `restaurant_slug`.
+- **La mesa se libera cuando ya no queda nada de nadie.** Cobrar lo de un local
+  cierra sus pedidos; el código y la ocupación siguen mientras otro local tenga
+  algo abierto, porque `cerrarSiSinPedidos` y `liberarMesaSiProcede` miran la
+  mesa entera. Al crear un pedido, `OrderService` marca ocupada también una mesa
+  del lote (antes solo las de `restaurant_id` propio, y las compartidas nunca).
+
+Cubierto por `tests/Feature/PlazoletaPedidosTest.php`.
 
 ## WebSockets (Reverb)
 
@@ -263,6 +311,12 @@ De ahí salen tres reglas que es fácil romper:
   se escribió —"ana" y "Ana" son la misma persona—, y los pedidos **sin nombre van
   a un solo grupo**, al final. Repartirlos en uno por pedido sería inventarse
   deudores que no se sabe si existen.
+- **La propina es voluntaria y va aparte.** Los dos endpoints de cobro aceptan
+  `tip`, que se suma a lo que hay que cubrir y se guarda en `payments.tip_amount`
+  (en la mesa, en el último pago, como el vuelto). El invariante pasa a ser
+  `amount - change_amount - tip_amount` = total del pedido, y los reportes no la
+  ven porque cuentan pedidos. El ajuste `tip_percent` (10 por defecto, 0 la
+  apaga, máximo 30) es solo lo que la caja sugiere.
 - **`POST /payments/table/{table}`** cobra todos los pedidos de la mesa a la vez.
   Sigue habiendo un `Payment` por pedido —`payments.order_id` no es nulable— pero
   se crean en una transacción, el vuelto se calcula sobre el total de la mesa y
@@ -340,6 +394,27 @@ esperar está `reiniciar-codigo`.
 reloj —diez toques son un aviso—, pero `avisar()` sí renueva `session_opened_at`,
 para que la caducidad no se lleve una llamada recién hecha. «Pedir la cuenta»
 solo avisa; el cobro sigue siendo manual.
+
+## Pedidos tomados sin conexión
+
+El panel guarda en el móvil los pedidos que el mesero toma sin señal y los
+reenvía al volver. `POST /orders` acepta `client_uuid` (opcional, UUID), que se
+guarda en `orders.client_uuid` con `unique(restaurant_id, client_uuid)`. **Si
+llega uno que ya existe, devuelve ese pedido con 200 en vez de crear otro**: el
+primer envío pudo llegar y perderse solo la respuesta, y el reintento mandaría
+dos veces el plato a la cocina. Se comprueba antes del cupo diario (repetir no
+es pedir otra vez) y, si dos reintentos chocan en el índice, el perdedor
+devuelve el del ganador. El mismo UUID en otro restaurante es otro pedido.
+Cubierto por `tests/Feature/PedidoSinConexionTest.php`.
+
+**Lo agotado no entra**, venga de donde venga. `validarPedido`, común a las tres
+altas (panel, QR y lote), rechaza platos y opciones con `is_available` falso:
+422 `agotado` con `products` y `additionals` por nombre («Se agotó Tres Leches.
+Quítalo del pedido y vuelve a enviarlo.»). El panel y la carta ya los esconden,
+pero un pedido que esperó en la cola sin señal, o un carrito guardado en el
+móvil desde antes, puede traerlos. Un pedido ya recibido (mismo `client_uuid`)
+se devuelve aunque el plato se agote después. Cubierto por
+`tests/Feature/PlatosAgotadosTest.php`.
 
 ## Tipos de pedido
 
@@ -486,6 +561,109 @@ Config en `services.whatsapp`: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` y
 `WHATSAPP_VERIFY_TOKEN`. Sin token ni phone_id el servicio no envía nada y lo
 avisa por log. Cubierto por `tests/Feature/WhatsappBotTest.php` con `Http::fake`.
 
+## Merma
+
+`POST /products/{product}/waste` (`quantity` platos, `reason`) descuenta la receta
+entera del plato como movimientos `waste`, uno por ingrediente, con el motivo
+delante: «Se cayó · Bandeja Paisa ×2». Un plato sin receta da 422 en vez de
+registrar una merma vacía. `GET /inventory/waste` suma el costo del mes local
+(`quantity × unit_cost`) y lo agrupa por lo que va antes del primer « · », así
+que cuadran la merma de un plato y la de un ingrediente suelto. Las dos rutas van
+bajo `plan.feature:inventory`.
+
+## Compras, margen y vencimientos
+
+Todo bajo `plan.feature:inventory`.
+
+- **`GET /inventory/purchases?days=`** (7 por defecto): el consumo diario sale de
+  los movimientos `out` + `waste` de los últimos 28 días; se sugiere
+  `consumo × días + mínimo − stock`. Sin consumo, solo entra lo que está bajo el
+  mínimo, y se lleva al doble del mínimo.
+- **`GET /inventory/margins`**: costo de la receta contra el precio de cada plato
+  con receta. En rojo si pasa de `food_cost_target` (35 % por defecto), con el
+  precio que lo devolvería al objetivo, redondeado a la centena. **Una entrada
+  con `unit_cost` actualiza `cost_per_unit` del ingrediente**, así una subida del
+  proveedor llega sola al margen.
+- **Lotes y FEFO** (`ingredient_batches`). Una entrada con `expires_on` abre un
+  lote; lo que baja el stock se descuenta primero de la parte sin lote (lo de
+  antes de anotar fechas) y luego por fecha de vencimiento. `ingredients.stock`
+  sigue mandando: los lotes solo siguen la parte fechada.
+  `GET /inventory/expiring?days=` (3 por defecto) lista lo que vence o ya venció
+  comparando **fechas de calendario** en la zona del restaurante, y
+  `POST /inventory/batches/{batch}/discard` lo tira como merma de ese lote.
+
+## Caja por turno (cierre ciego)
+
+`ShiftController`, roles admin y cashier: `GET /shifts/current`, `POST /shifts`
+(`opening_cash`; 409 si ya hay una abierta) y `POST /shifts/{shift}/close`
+(`counted_cash`). **Mientras está abierta no se expone cuánto debería haber**: si
+quien cuenta viera la cifra, contaría hasta llegar a ella. Al cerrar se guarda lo
+esperado (`base + Σ(amount − change)` de los pagos en efectivo del turno; la
+propina en efectivo entra al cajón), la diferencia y los totales por método.
+`GET /shifts`, solo admin, da los últimos 30 cierres.
+
+## Carga de la cocina y menú exprés
+
+`GET /kitchen/load` (`Services/CargaCocina`) da el nivel `normal | cargada |
+saturada` con dos cifras: el promedio de minutos hasta `ready_at` de la última
+hora y el pedido más viejo en cola, que avisa antes de que el promedio se
+entere. El umbral es `kitchen_alert_minutes` (20). **El menú exprés no se
+enciende solo**: con `express_mode` la carta pública deja fuera los platos de
+más de `express_max_minutes` (los de 0 minutos se quedan) y `POST /orders/qr`
+los rechaza con 422 `menu_expreso`, por si la carta se cargó antes.
+
+## Un plato compartido
+
+`POST /orders/{order}/items/{item}/split` (`diners`, admin/mesero/caja) divide una
+línea entre su comensal y otros. **Se divide dinero, no platos**: la línea
+original conserva sus unidades y una parte del precio (`shared_parts`), y cada
+otro comensal recibe un pedido `delivered` con una línea de `quantity = 0` y su
+parte (`shared_from_id`). Así inventario, costo y ranking cuentan el plato una vez
+sin tocar sus consultas, la cocina no ve nada nuevo y el cobro por `order_ids`
+sigue igual. Un precio entero se parte en enteros y el sobrante va a la original.
+Solo mesa, confirmado, sin cobrar y una vez por línea.
+
+## Carta desde foto (Claude)
+
+Solo admin y solo con `plans.has_menu_import` (Pro; la migración lo enciende en
+el plan `pro` porque el sembrado no toca planes que ya existen).
+`CartaFotoController`:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /menu-import` | `available` (hay clave), `limit`, `used`, `remaining` del mes |
+| `POST /menu-import/read` | `photo` (jpg/png/webp, 10 MB) → `{categories, usage}`; **no crea nada** |
+| `POST /menu-import` | crea el borrador revisado; reutiliza categorías con el mismo nombre |
+
+- **Leer y guardar van separados a propósito**: la IA se equivoca a veces con
+  los precios, y un precio mal leído que entra solo a la carta lo cobra la caja.
+  Guardar exige precio en cada plato y respeta el cupo `max_products` del plan
+  (403 con `resource: products`).
+- **Lo paga la plataforma por uso.** `Services/Carta/LectorClaude` llama a la
+  API de Claude con el SDK oficial (`anthropic-ai/sdk`), modelo
+  `ANTHROPIC_MENU_MODEL` (`claude-opus-5-6`), salidas estructuradas
+  (`output_config.format` con esquema JSON), esfuerzo `medium` y
+  `fallbacks: 'default'`. Solo `end_turn` trae JSON válido: `refusal`,
+  `schema_enforcement_failed` y `max_tokens` se descartan. Cuesta unos USD 0,15
+  por foto.
+- **Tope mensual por restaurante** (`MENU_IMPORT_MONTHLY_LIMIT`, 10), contado en
+  `menu_imports` con el mes **del restaurante**. Cuenta toda lectura que gastó
+  tokens, acierte o no; un fallo de la API antes de leer no cuenta.
+- La foto se reduce a 1568 px de lado largo antes de mandarla: más no lee mejor
+  y cuesta más. La respuesta marca `exists` en las categorías y platos que ya
+  están, para no duplicarlos sin querer.
+- **Tarda.** Una carta larga puede pasar del minuto: el controlador sube
+  `set_time_limit` a 200 s y nginx tiene una `location` propia con 200 s.
+- Sin `ANTHROPIC_API_KEY`, `available` es falso y leer da 503
+  `no_configurada`. Los tests no hablan con Anthropic: `LeeCartas` es una
+  interfaz (`CartaFotoTest` usa un lector falso, `LectorClaudeTest` el real con
+  HTTP simulado).
+
+## Sugerencias en el carrito
+
+`products.is_suggested` lo marca el dueño; la carta pública lo expone y los
+ofrece en «¿Algo más?». Sin algoritmo, a propósito.
+
 ## Planes y límites
 
 `plans` define `max_tables`, `max_products`, `max_daily_orders` (0 = ilimitado) y los flags
@@ -527,8 +705,13 @@ Reglas del modelo:
 - El periodo termina al **final del día local**, no a la hora exacta de la compra.
 - `subscriptions:expire` corre a diario (03:30) y devuelve al plan `free` a quien
   se le venció. No degrada si ya hay otro periodo encadenado por delante.
-- Sin suscripción vigente = plan gratuito. El registro de un restaurante nuevo no
-  crea fila: el plan `free` no necesita respaldo comercial.
+- Sin suscripción vigente = plan gratuito.
+- **El registro abre una prueba gratis de Pro por 14 días**
+  (`SubscriptionService::iniciarPrueba`): suscripción `trialing`, `is_trial`,
+  importe cero. No sale en el libro de pagos ni en el ingreso recurrente de la
+  plataforma, `is_paid` es falso y `PlanRequestService` la compara contra el plan
+  gratuito. Pagar Pro durante la prueba encadena tras ella. Sin plan `pro` activo
+  el registro se queda en el gratuito sin fallar.
 
 `GET /api/subscription` (solo admin) devuelve plan, estado, días restantes,
 historial, uso de cada cupo, planes disponibles y solicitudes.
@@ -575,19 +758,29 @@ Usuarios, todos con contraseña `password`:
 
 ## Estado
 
-Los 25 controladores están implementados. Cobertura: **431 tests, 1778 aserciones**
+Los 27 controladores están implementados. Cobertura: **525 tests, 2200 aserciones**
 (`php artisan test`). Verificado además por HTTP contra MySQL real.
 
 | Módulo | Estado |
 |---|---|
-| Migraciones (37), modelos (26), seeders | ✅ |
-| Plazoleta, fase 1: cuentas, código, locales y mesas compartidas | ✅ |
+| Migraciones (48), modelos (31), seeders | ✅ |
+| Plazoleta, fases 1 a 3: cuentas, código, mesas y sala compartidas, carta del lote y pedidos por local | ✅ |
 | Alta de restaurantes + auth + roles + aislamiento | ✅ |
 | Pedidos, mesas, menú público por QR | ✅ |
+| Pedidos sin conexión sin duplicar (`client_uuid`) | ✅ |
+| Rechazo de platos y opciones agotados en las tres altas | ✅ |
 | Código de mesa, llamar al mesero y pedir la cuenta | ✅ |
 | Menú: categorías, productos (con imagen), grupos de adicionales, zonas | ✅ |
 | Clientes, usuarios, configuración | ✅ |
 | Inventario: ingredientes, recetas, movimientos, alertas | ✅ |
+| Merma en un toque (`POST /products/{id}/waste`, `GET /inventory/waste`) | ✅ |
+| Compras sugeridas, margen en rojo, lotes con vencimiento (FEFO) | ✅ |
+| Caja por turno con cierre ciego | ✅ |
+| Carga de la cocina y menú exprés | ✅ |
+| Dividir un plato compartido | ✅ |
+| Carta desde foto con Claude (Pro, tope mensual) | ✅ con HTTP simulado; falta la clave real |
+| Recuperar la contraseña por correo | ✅ falta configurar el SMTP real |
+| Propina voluntaria al cobrar | ✅ |
 | Pagos y cierre de pedido (`OrderService`) | ✅ |
 | Reportes y módulo financiero | ✅ |
 | Resumen diario (job + comando + schedule) | ✅ |
@@ -611,6 +804,9 @@ Decidido con el cliente; el orden refleja lo que bloquea de verdad.
   de suscripciones. Es el punto de fallo más silencioso de todo el sistema.
 - **Imágenes en disco local.** Van por `storage:link`. Sirve en Hostinger con una
   sola instancia; con varias hay que mover el disco a S3 o equivalente.
+- **Clave de Claude para la carta desde foto.** Sin `ANTHROPIC_API_KEY` la
+  función sale como no activada. Nunca se ha probado contra la API real: la
+  primera foto de verdad es la prueba.
 - **Credenciales de WhatsApp.** El bot está construido y probado con `Http::fake`,
   pero nunca habló con Meta. Hace falta cuenta de WhatsApp Business, un número
   dedicado y exponer el webhook por HTTPS para el handshake.
@@ -621,11 +817,6 @@ Decidido con el cliente; el orden refleja lo que bloquea de verdad.
 
 **Aplazado a una 2.0:**
 
-- **Recuperación de contraseña.** Hoy solo un admin puede cambiar la de un
-  empleado. Falta el flujo por correo — y con él configurar el envío real:
-  `MAIL_MAILER` apunta al log. Se hará cuando el producto tenga nombre y buzón.
-- **Turnos de caja.** `shifts` tiene tabla y modelo desde el principio, sin
-  controlador ni rutas. Solo importa si se quiere cuadre de caja por turno.
 - **Pasarela de pago.** El cobro es manual a propósito (ver Suscripciones).
 
 **Menores:**

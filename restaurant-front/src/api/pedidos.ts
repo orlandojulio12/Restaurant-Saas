@@ -26,6 +26,8 @@ export type NuevoPedido = {
   customer_id?: number | null
   delivery_address?: string | null
   notes?: string | null
+  /** Pedido cruzado: en una mesa compartida, para otro local del lote. */
+  restaurant_slug?: string | null
   items: {
     product_id: number
     quantity: number
@@ -47,6 +49,15 @@ export const pedidosApi = {
   crear: async (pedido: NuevoPedido) => (await api.post<Pedido>('/orders', pedido)).data,
 
   ver: async (id: number) => (await api.get<Pedido>(`/orders/${id}`)).data,
+
+  /** Divide una línea entre el comensal del pedido y los nombres dados. */
+  dividirPlato: async (pedidoId: number, lineaId: number, comensales: string[]) =>
+    (
+      await api.post<{ order: Pedido; shares: { id: number; diner_name: string; total: number }[] }>(
+        `/orders/${pedidoId}/items/${lineaId}/split`,
+        { diners: comensales },
+      )
+    ).data,
 
   listar: async (
     params: {

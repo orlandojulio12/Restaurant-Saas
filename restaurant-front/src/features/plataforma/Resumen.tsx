@@ -41,7 +41,7 @@ export default function Resumen() {
             <Cifra
               etiqueta="Restaurantes"
               valor={String(data.restaurants.total)}
-              nota={`${data.restaurants.paid} de pago · ${data.restaurants.new_30d} nuevos en 30 días`}
+              nota={`${data.restaurants.paid} de pago · ${data.restaurants.trial} en prueba · ${data.restaurants.new_30d} nuevos en 30 días`}
             />
             <Cifra
               etiqueta="Plazoletas"

@@ -28,6 +28,18 @@ class SettingsController extends Controller
         'qr_confirm'    => 'bool',
         // Si la mesa pide un código de 4 cifras a quien llega después.
         'qr_table_code' => 'bool',
+        // Propina que la caja sugiere al cobrar, en porcentaje. 0 = no se
+        // sugiere. Es voluntaria: el cliente siempre puede quitarla.
+        'tip_percent'   => 'float',
+        // Qué parte del precio puede irse en ingredientes antes de que el plato
+        // salga en rojo. 30-35 % es lo habitual en un restaurante.
+        'food_cost_target' => 'float',
+        // Minutos de espera a partir de los cuales la cocina se da por saturada.
+        'kitchen_alert_minutes' => 'int',
+        // Menú exprés: mientras está encendido, la carta del QR esconde los
+        // platos que tardan más de `express_max_minutes`.
+        'express_mode'          => 'bool',
+        'express_max_minutes'   => 'int',
     ];
 
     private const DEFAULTS = [
@@ -39,6 +51,12 @@ class SettingsController extends Controller
         // cocina debe ser una decisión consciente del restaurante.
         'qr_confirm'    => true,
         'qr_table_code' => true,
+        // El 10 % es la costumbre en Colombia.
+        'tip_percent'   => 10,
+        'food_cost_target' => 35,
+        'kitchen_alert_minutes' => 20,
+        'express_mode'          => false,
+        'express_max_minutes'   => 10,
     ];
 
     public function __construct(private readonly ImageService $images) {}
@@ -89,6 +107,11 @@ class SettingsController extends Controller
             'settings.notify_sound'    => ['nullable', 'boolean'],
             'settings.qr_confirm'      => ['nullable', 'boolean'],
             'settings.qr_table_code'   => ['nullable', 'boolean'],
+            'settings.tip_percent'     => ['nullable', 'numeric', 'min:0', 'max:30'],
+            'settings.food_cost_target' => ['nullable', 'numeric', 'min:5', 'max:90'],
+            'settings.kitchen_alert_minutes' => ['nullable', 'integer', 'min:5', 'max:120'],
+            'settings.express_mode'          => ['nullable', 'boolean'],
+            'settings.express_max_minutes'   => ['nullable', 'integer', 'min:1', 'max:120'],
         ]);
 
         DB::transaction(function () use ($data, $request, $restaurant) {
@@ -185,6 +208,7 @@ class SettingsController extends Controller
                 'has_inventory'  => (bool) $restaurant->plan?->has_inventory,
                 'has_reports'    => (bool) $restaurant->plan?->has_reports,
                 'has_financials' => (bool) $restaurant->plan?->has_financials,
+                'has_menu_import' => (bool) $restaurant->plan?->has_menu_import,
             ],
             'settings' => $this->settings($restaurant),
         ];
@@ -209,11 +233,12 @@ class SettingsController extends Controller
         return $salida;
     }
 
-    private function cast(?string $value, string $tipo): string|float|bool|null
+    private function cast(?string $value, string $tipo): string|int|float|bool|null
     {
         return match ($tipo) {
             'bool'  => filter_var($value, FILTER_VALIDATE_BOOL),
             'float' => (float) $value,
+            'int'   => (int) $value,
             default => $value,
         };
     }

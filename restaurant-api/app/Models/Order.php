@@ -99,6 +99,7 @@ class Order extends Model
         'closed_at',
         'notes',
         'diner_name',
+        'client_uuid',
     ];
 
     protected function casts(): array

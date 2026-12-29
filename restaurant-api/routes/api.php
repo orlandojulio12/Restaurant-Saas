@@ -2,7 +2,9 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\BroadcastController;
+use App\Http\Controllers\Api\LotePublicoController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\Plazoleta\AuthController as PlazoletaAuthController;
@@ -17,6 +19,7 @@ use App\Http\Controllers\Api\Plataforma\PlanController as PlataformaPlanControll
 use App\Http\Controllers\Api\Plataforma\ResumenController as PlataformaResumenController;
 use App\Http\Controllers\Api\Plataforma\SolicitudController as PlataformaSolicitudController;
 use App\Http\Controllers\Api\TableController;
+use App\Http\Controllers\Api\CartaFotoController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductIngredientController;
@@ -29,6 +32,7 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\FinancialController;
 use App\Http\Controllers\Api\FixedCostController;
 use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\PlanRequestController;
@@ -49,6 +53,13 @@ Route::post('/auth/register', [AuthController::class, 'register'])->middleware('
 
 // Límite estricto: el login es el blanco natural de un ataque de fuerza bruta.
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
+
+// Recuperar la contraseña. Cupos propios: pedir enlaces no debe gastar los
+// intentos de login, y cada envío es un correo que sale de la cuenta de Gmail.
+Route::post('/auth/forgot-password', [PasswordResetController::class, 'solicitar'])
+    ->middleware('throttle:5,60,recuperar');
+Route::post('/auth/reset-password', [PasswordResetController::class, 'restablecer'])
+    ->middleware('throttle:10,60,restablecer');
 
 // El administrador de la plazoleta tiene su propia puerta, con sus propios cupos.
 Route::post('/auth/plazoleta/register', [PlazoletaAuthController::class, 'register'])
@@ -88,6 +99,17 @@ Route::post('/menu/{restaurantSlug}/mesa/{qrCode}/llamar', [MenuController::clas
 
 // Crear pedidos sin autenticar necesita freno: es la ruta más abusable.
 Route::post('/orders/qr', [OrderController::class, 'storeFromQr'])->middleware('throttle:10,1,pedido-qr');
+
+// La carta del lote: el QR de una mesa compartida de plazoleta. Mismos cupos
+// que las de un local, con sus propios prefijos.
+Route::get('/lote/{slug}', [LotePublicoController::class, 'show'])->middleware('throttle:60,1,lote');
+Route::get('/lote/{slug}/mesa/{qrCode}', [LotePublicoController::class, 'tableState'])
+    ->middleware('throttle:120,1,estado-mesa-lote');
+Route::post('/lote/{slug}/mesa/{qrCode}/abrir', [LotePublicoController::class, 'openTable'])
+    ->middleware('throttle:abrir-mesa');
+Route::post('/lote/{slug}/mesa/{qrCode}/llamar', [LotePublicoController::class, 'callWaiter'])
+    ->middleware('throttle:llamar-mesero');
+Route::post('/orders/lote', [OrderController::class, 'storeFromLote'])->middleware('throttle:10,1,pedido-lote');
 
 // WhatsApp webhook — Meta verifica con GET, envía mensajes con POST
 Route::get('/webhook/whatsapp',  [WhatsappController::class, 'verify']);
@@ -154,6 +176,12 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
     // Pedidos
     Route::apiResource('orders', OrderController::class);
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus']);
+    // Un plato compartido: cada comensal paga su parte.
+    Route::post('/orders/{order}/items/{item}/split', [OrderController::class, 'splitItem'])
+        ->middleware('role:admin,waiter,cashier');
+    // Cuánto tarda la cocina ahora mismo: nivel, cola y promedio de la última hora.
+    Route::get('/kitchen/load', fn(\Illuminate\Http\Request $r, \App\Services\CargaCocina $c) =>
+        response()->json($c->estado($r->input('restaurant_id'))));
 
     // Mesas
     Route::apiResource('tables', TableController::class);
@@ -174,6 +202,12 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
         Route::post('/ingredients/{ingredient}/movement', [InventoryController::class, 'addMovement']);
         Route::get('/inventory/alerts',                   [InventoryController::class, 'lowStockAlerts']);
         Route::get('/inventory/movements',                [InventoryController::class, 'movements']);
+        Route::get('/inventory/waste',                    [InventoryController::class, 'wasteSummary']);
+        Route::get('/inventory/purchases',                [InventoryController::class, 'suggestedPurchases']);
+        Route::get('/inventory/margins',                  [InventoryController::class, 'margins']);
+        Route::get('/inventory/expiring',                 [InventoryController::class, 'expiring']);
+        Route::post('/inventory/batches/{batch}/discard', [InventoryController::class, 'discardBatch']);
+        Route::post('/products/{product}/waste',          [InventoryController::class, 'wasteProduct']);
 
         // Receta del producto: sin ella no hay nada que descontar al cerrar.
         Route::get('/products/{product}/ingredients', [ProductIngredientController::class, 'index']);
@@ -189,6 +223,14 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
     // Una mesa con varios comensales acumula varios pedidos; cobrarlos de uno
     // en uno obligaba a la caja a cuadrar el total a mano.
     Route::post('/payments/table/{table}', [PaymentController::class, 'storeForTable']);
+
+    // Caja: turnos con cierre ciego. La cocina y los meseros no cuadran caja.
+    Route::middleware('role:admin,cashier')->group(function () {
+        Route::get('/shifts/current',       [ShiftController::class, 'current']);
+        Route::post('/shifts',              [ShiftController::class, 'open']);
+        Route::post('/shifts/{shift}/close', [ShiftController::class, 'close']);
+    });
+    Route::get('/shifts', [ShiftController::class, 'index'])->middleware('role:admin');
 
     // Reportes
     Route::middleware('plan.feature:reports')->group(function () {
@@ -221,5 +263,13 @@ Route::middleware(['auth:sanctum', 'restaurant.scope'])->group(function () {
 
         Route::apiResource('users', UserController::class);
         Route::apiResource('zones', ZoneController::class);
+
+        // Carta desde foto (solo Pro): leer devuelve un borrador, guardar lo crea.
+        Route::middleware('plan.feature:menu_import')->group(function () {
+            Route::get('/menu-import', [CartaFotoController::class, 'show']);
+            Route::post('/menu-import/read', [CartaFotoController::class, 'read'])
+                ->middleware('throttle:6,1,carta-foto');
+            Route::post('/menu-import', [CartaFotoController::class, 'store']);
+        });
     });
 });

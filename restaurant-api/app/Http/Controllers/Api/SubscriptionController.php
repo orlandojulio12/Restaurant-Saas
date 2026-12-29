@@ -34,13 +34,15 @@ class SubscriptionController extends Controller
             'plan' => $restaurant->plan->toPublicArray(),
             'subscription' => $vigente ? [
                 'status'        => $vigente->status,
+                'is_trial'      => (bool) $vigente->is_trial,
                 'billing_cycle' => $vigente->billing_cycle,
                 'started_at'    => $vigente->current_period_start->toDateString(),
                 'expires_at'    => $vigente->current_period_end->toDateString(),
                 'days_left'     => max(0, (int) now()->diffInDays($vigente->current_period_end, false)),
             ] : null,
-            // Sin suscripción vigente el restaurante está en el plan gratuito.
-            'is_paid' => $vigente !== null,
+            // Sin suscripción vigente el restaurante está en el plan gratuito, y
+            // la prueba gratis tampoco es un pago.
+            'is_paid' => $vigente !== null && !$vigente->is_trial,
             'history' => Subscription::where('restaurant_id', $restaurant->id)
                 ->with('plan:id,name,display_name')
                 ->latest('current_period_start')
@@ -49,6 +51,7 @@ class SubscriptionController extends Controller
                 ->map(fn(Subscription $s) => [
                     'plan'       => $s->plan?->name,
                     'status'     => $s->status,
+                    'is_trial'   => (bool) $s->is_trial,
                     'cycle'      => $s->billing_cycle,
                     'from'       => $s->current_period_start->toDateString(),
                     'to'         => $s->current_period_end->toDateString(),

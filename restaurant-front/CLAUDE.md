@@ -69,6 +69,14 @@ curso" que lo olvide deja mesas ocupadas sin mostrar su pedido.
 `api/client.ts`). Sin eso, un token viejo en el móvil de un cliente lo expulsaba
 del menú del QR a una pantalla de login que no le corresponde.
 
+## Recuperar la contraseña (`features/auth`)
+
+`/recuperar` pide el correo y `/restablecer?token=` elige la nueva; las dos van en
+`RUTAS_PUBLICAS`, y `/restablecer` sin `SoloInvitados` porque el enlace se puede
+abrir con otra sesión abierta. La primera no insinúa si la cuenta existe. Al
+terminar se vuelve a `/entrar` con el correo puesto **por el estado del router, no
+por la URL**, para que no quede en el historial.
+
 ## La plazoleta (`features/plazoleta`)
 
 El panel del administrador del lote (`/plazoleta/…`: locales, mesas, QR y
@@ -85,8 +93,12 @@ envuelven `QrDelLocal` y `QrPlazoleta`), y `PanelMarca` e `Interruptor` salen de
 
 **En el panel de un restaurante** manda `restaurante.food_court`. Si no es nulo:
 Ajustes no tiene la pestaña de mesas ni los dos interruptores del QR, y no envía
-`currency` ni `timezone` (el backend daría 422); Mesas muestra un aviso en lugar
-del plano. `Registro` admite el código del lote y se prellena desde `?codigo=`,
+`currency` ni `timezone` (el backend daría 422); Mesas muestra la sala
+compartida del lote, con solo los pedidos de este local. En una mesa compartida,
+`NuevoPedido` pregunta «¿Para qué local?» si el lote deja pedidos cruzados: la
+carta del otro local sale de su `GET /menu/{slug}` público (`cartaComoMenu`),
+cambiar de local vacía el carrito y al enviar se vuelve a Mesas, porque ese
+pedido es del otro panel. `Registro` admite el código del lote y se prellena desde `?codigo=`,
 que es el enlace que comparte el administrador.
 
 ## El plan del cliente (`components/plan/PanelPlan.tsx`)
@@ -95,6 +107,9 @@ Una sola pantalla para el restaurante (pestaña «Plan» de Ajustes, o
 `/ajustes?seccion=plan`) y para el lote (`/plazoleta/plan`): recibe la API y la
 clave de consulta, y muestra plan, uso de cada cupo, planes a la venta, la
 solicitud en curso y los pagos. Solicitar no cobra nada: avisa a la plataforma.
+Con `subscription.is_trial` dice «Prueba gratis hasta…», compara los planes
+contra el gratuito (se puede pedir Básico o Pro) y saca la prueba de «Pagos
+registrados».
 Las características se escriben sin el bot de WhatsApp, que no se anuncia.
 
 ## La plataforma (`features/plataforma`)
@@ -183,6 +198,25 @@ dos veces, se respondería a sí mismo «esta mesa ya está abierta». Los error
 leen con `falloDeMesa` (`clientePublico.ts`) porque **hay dos 429 distintos**: el
 del código trae `error` y `retry_after`; el límite de peticiones llega pelado.
 
+### La carta del lote (`CartaLote.tsx`, `/p/:slug`)
+
+El QR de una mesa compartida de plazoleta. Primero la lista de locales con la
+marca del lote; al tocar uno, `?local=` en la URL —para que el atrás del móvil
+vuelva a la lista— y se monta **la misma `MenuPublico`** con la prop `lote`.
+
+Con `lote`, `MenuPublico` cambia tres cosas y nada más:
+
+- **La mesa es del lote.** Todo lo de la mesa (abrir, código, cuenta, avisos) va
+  contra una `base`: `/menu/{local}` o `/lote/{lote}`. `useCodigoMesa`,
+  `CodigoMesa` y `BotonesAviso` reciben esa base, no un slug.
+- **El carrito, el nombre y el código van por el lote** (`carrito:lote:{lote}:{qr}`),
+  así que se comparten entre locales. Cada línea guarda su `local` y el carrito
+  lo muestra; la cuenta dice de qué local es cada ronda.
+- **Se envía a `POST /orders/lote`**, que responde un pedido por local.
+
+La lista lee ese mismo carrito de `localStorage` para ofrecer «Ver mi pedido»,
+que entra al último local con `?ver=pedido` y el carrito abierto.
+
 ## Portada, movimiento y SEO
 
 `/` sin sesión es la portada (`features/portada`): lo único del panel que un
@@ -261,6 +295,99 @@ nunca: hacerlo dejó en su día cuatro secciones inalcanzables en tablet.
 
 El aterrizaje también depende del rol (`Aterrizaje` en `App.tsx`): el admin entra
 al panel de inicio, quien atiende va a mesas, la cocina a su tablero.
+
+## Cobro y merma
+
+**La propina arranca en «Sin propina».** `Cobrar.tsx` ofrece el `tip_percent` del
+restaurante (redondeado a la centena en pesos) u otro valor, pero no la da por
+incluida: es del cliente. Se suma a lo que hay que cubrir y viaja como `tip`.
+Con `tip_percent` en 0 la sección no aparece.
+
+**La merma se registra en platos.** `FormMerma` abre por defecto en «Un plato»,
+que descuenta su receta entera, y solo lista los productos con receta; el modo
+ingrediente queda para lo que se daña en bodega. Inventario muestra la merma del
+mes en dinero en la cabecera.
+
+## Inventario, caja y cocina
+
+- **Inventario** tiene cinco pestañas: Ingredientes, Compras (para 3/7/15 días,
+  «Copiar lista» en texto para el proveedor), Márgenes, Vencimientos y
+  Movimientos. Se llega a una directamente con `?seccion=`, que es como enlazan
+  los avisos de Inicio; `Pestanas` desplaza la activa a la vista.
+- **Una entrada pide precio y vencimiento, los dos opcionales.** El precio pasa a
+  ser el costo del ingrediente; la fecha abre un lote que rota FEFO.
+- **`/caja`** (admin y caja): abrir con base y cerrar contando. La pantalla **no
+  muestra lo esperado hasta cerrar**, igual que el backend no lo manda.
+- **Carga de la cocina**: chip en `/cocina` y aviso en Inicio (`AvisoCarga`), que
+  es donde el admin enciende o apaga el menú exprés.
+- **Dividir un plato** está en el detalle del pedido; la parte de cada uno se ve
+  como «1/3» en el panel y en la cuenta de la carta.
+
+## Sin conexión
+
+El panel y la carta abren sin señal con lo último que cargaron, y el mesero
+puede seguir tomando pedidos. **Cobrar y cambiar estados no**: hacerlo a ciegas
+desde dos dispositivos cobraría dos veces la misma mesa. Sin internet los
+dispositivos no se hablan, así que un pedido tomado sin señal llega a la cocina
+al volver la conexión, y el aviso lo dice.
+
+Tres piezas, cada una con su trabajo:
+
+- **El service worker** (`vite-plugin-pwa` en `vite.config.ts`) guarda la app y
+  las fotos de `/storage` ya vistas. No guarda datos. Solo funciona en HTTPS o
+  `localhost`: en el QA por HTTP no se instala.
+- **La caché de TanStack Query se guarda en `localStorage`**
+  (`lib/persistencia.ts`, un día): solo sala, carta, pedidos y ajustes. Reportes,
+  finanzas e inventario no, porque cifras viejas pasan por actuales. Salir la
+  borra, y entrar con otro usuario en el mismo móvil también.
+- **La cola de pedidos** (`lib/colaPedidos.ts`): `NuevoPedido` manda el pedido
+  como una mutación con clave fija cuya función registra el cliente
+  (`setMutationDefaults`), así que sobrevive a recargar o apagar el móvil y se
+  reanuda al abrir (`reanudarCola`, porque `resumePausedMutations` se salta las
+  que estaban reintentando). Lleva un `client_uuid` para que el reenvío no
+  duplique; `crypto.randomUUID` no existe por HTTP y por eso va `nuevoUuid`. Un
+  fallo de red se reintenta; un 422 se queda en `ColaPedidos` hasta descartarlo.
+  Si es `agotado`, el aviso nombra lo que se acabó y pide tomarlo otra vez sin
+  eso; en `NuevoPedido` y en la carta, ese error recarga la carta para que el
+  plato salga «Agotado» (`esAgotado` en `lib/conexion.ts`).
+
+**Saber si hay conexión** lo lleva `onlineManager` de TanStack, no
+`navigator.onLine`: con el wifi del local encendido y el internet caído el
+navegador dice que hay red. Una petición sin respuesta (o 502/504 del proxy)
+llama a `marcarSinConexion` (`lib/conexion.ts`), que pausa consultas y cola y
+sondea `/up` cada 10 s hasta que vuelva. `useEnLinea` lee de ahí.
+
+**La sesión sin señal**: `SesionContext` recuerda la última validada
+(`rd_sesion`). Si `/auth/me` no responde, abre con ella; solo un 401 la borra.
+
+Verificado en el navegador apagando la API de verdad: abre con la sesión y la
+sala guardadas, el pedido queda en cola, sale solo al volver y no se duplica al
+recargar. La versión compilada, con la red cortada en Chrome, abre la carta
+entera desde la caché.
+
+## Carta desde foto (`features/menu/CartaDesdeFoto.tsx`)
+
+`/menu/desde-foto`, enlazada desde Menú. Sin el plan (`tienePlan('menu_import')`)
+explica que es de Pro y manda a Ajustes › Plan, en vez de esconderse. Con él:
+subir la foto, esperar (puede pasar del minuto: la llamada lleva 180 s de
+`timeout`) y revisar un borrador editable antes de «Guardar».
+
+- **La foto se reduce en el móvil** a 2000 px antes de subirla; si el navegador
+  no puede, va tal cual.
+- **Varias páginas suman al mismo borrador**, juntando las secciones con el
+  mismo nombre.
+- **Lo que ya está en la carta sale sin marcar**, y un plato marcado sin precio
+  no deja guardar.
+- **El precio solo admite cifras.** El dinero va sin decimales en toda la app, y
+  «9.500» leído como número eran nueve pesos y medio: se encontró probándolo.
+- Desmarcado se nota por el fondo, no por opacidad: con `opacity-60` el texto
+  bajaba de AA.
+
+## La carta: sugerencias y lo de la última vez
+
+«¿Algo más?» en el carrito ofrece hasta cuatro productos con `is_suggested` que no
+estén ya en él. «Lo de la última vez» se guarda en el móvil (`ultimo:{slug}`), no
+en una cuenta, y solo repite lo que sigue a la venta con sus adicionales.
 
 ## La cocina va aparte
 

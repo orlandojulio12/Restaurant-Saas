@@ -62,19 +62,26 @@ class PedidoMesaAjenaTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
-    public function test_rechaza_una_mesa_de_plazoleta_aunque_sea_la_del_lote(): void
+    public function test_admite_la_mesa_compartida_de_su_lote_pero_no_la_de_otro(): void
     {
         $lote = FoodCourt::create([
             'name' => 'El Lote', 'slug' => 'el-lote', 'join_code' => FoodCourt::nuevoCodigo(),
             'currency' => 'COP', 'timezone' => 'America/Bogota',
         ]);
+        $otro = FoodCourt::create([
+            'name' => 'Otro', 'slug' => 'otro', 'join_code' => FoodCourt::nuevoCodigo(),
+            'currency' => 'COP', 'timezone' => 'America/Bogota',
+        ]);
         $this->restaurant->update(['food_court_id' => $lote->id]);
 
-        $this->pedirEn($this->mesa(['food_court_id' => $lote->id]))
+        // Desde la fase 3 el personal de un local pide en las mesas de su lote.
+        $this->pedirEn($this->mesa(['food_court_id' => $lote->id]))->assertCreated();
+
+        $this->pedirEn($this->mesa(['food_court_id' => $otro->id]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('table_id');
 
-        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('orders', 1);
     }
 
     private function pedirEn(RestaurantTable $mesa)

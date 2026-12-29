@@ -25,6 +25,11 @@ class SubscriptionService
     /** Y la plazoleta, que tiene sus propios planes. */
     public const PLAN_POR_DEFECTO_PLAZOLETA = 'plazoleta_free';
 
+    /** La prueba gratis con la que arranca todo restaurante nuevo. */
+    public const PLAN_DE_PRUEBA = 'pro';
+
+    public const DIAS_DE_PRUEBA = 14;
+
     /**
      * Registra un pago y deja el plan activo hasta el fin del periodo.
      *
@@ -83,6 +88,51 @@ class SubscriptionService
                 // Sin importe explícito, el precio del plan en ese momento: los
                 // precios pueden cambiar después y el historial no debe moverse.
                 'amount'               => $amount ?? $this->precio($plan, $cycle) * $periods,
+            ]);
+
+            $restaurant->update(['plan_id' => $plan->id]);
+
+            return $suscripcion;
+        });
+    }
+
+    /**
+     * Abre la prueba gratis: el plan Pro durante 14 días, sin pagar nada.
+     *
+     * Quien se registra tiene que ver el inventario, los reportes y las
+     * finanzas funcionando con su propio local antes de decidir si paga; con el
+     * plan gratis no los ve nunca. Al vencer cae al gratuito como cualquier
+     * periodo, con `subscriptions:expire`.
+     *
+     * Queda como una suscripción más, marcada `is_trial` y con importe cero,
+     * para que no cuente como pago ni como ingreso. Pagar durante la prueba el
+     * mismo plan encadena tras ella, así que no se pierden los días que quedan.
+     */
+    public function iniciarPrueba(Restaurant $restaurant): ?Subscription
+    {
+        $plan = Plan::where('name', self::PLAN_DE_PRUEBA)
+            ->where('audience', 'restaurant')
+            ->where('is_active', true)
+            ->first();
+
+        // Sin plan de prueba a la venta el restaurante se queda en el gratuito:
+        // registrarse no puede fallar por esto.
+        if (!$plan) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($restaurant, $plan) {
+            $inicio = $restaurant->localNow();
+
+            $suscripcion = Subscription::create([
+                'restaurant_id'        => $restaurant->id,
+                'plan_id'              => $plan->id,
+                'status'               => 'trialing',
+                'is_trial'             => true,
+                'billing_cycle'        => 'monthly',
+                'current_period_start' => $inicio,
+                'current_period_end'   => $inicio->copy()->addDays(self::DIAS_DE_PRUEBA)->endOfDay(),
+                'amount'               => 0,
             ]);
 
             $restaurant->update(['plan_id' => $plan->id]);

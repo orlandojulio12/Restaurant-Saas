@@ -97,6 +97,12 @@ el hex exacto que eligieron —un peso derivado convertiría un amarillo de marc
 oliva— y el color del texto encima **se decide midiendo contraste**, nunca dando por
 hecho que la marca es oscura.
 
+**Sin conexión se ve y se piden platos, nada más.** El panel y la carta abren con
+lo último que cargaron y el mesero toma pedidos que quedan en cola en el móvil;
+cobrar y cambiar estados esperan a la señal. Cada pedido de la cola lleva un
+`client_uuid` y el backend devuelve el mismo pedido si llega dos veces. Ver
+*Sin conexión* en el CLAUDE.md del panel.
+
 ## La plazoleta
 
 Un lote donde varios locales independientes comparten las mesas. Cada local sigue
@@ -121,10 +127,20 @@ food_court`, `food_courts.plan_id`; nulo = `plazoleta_free`). Limita cuántos lo
 se unen (`max_locals`, se comprueba al registrarse con el código) y cuántas mesas
 compartidas hay (`max_shared_tables`). Lo de cada cocina lo paga cada local.
 
-**Hecha la fase 1**: cuentas, códigos, mesas compartidas con sus QR y el panel del
-lote. La sala compartida en el panel de los locales aún no existe, y las reglas
-del lote (código de mesa, confirmación del mesero, pedidos cruzados) se guardan
-pero todavía no se aplican.
+**Hechas las tres fases**: cuentas, códigos, mesas compartidas con sus QR, el
+panel del lote, la sala compartida en Mesas de cada local y la carta del lote.
+En la sala cada local ve la ocupación y los avisos de todas las mesas del lote,
+pero **solo sus propios pedidos y totales**; `TableStatusUpdated` de una mesa
+compartida se emite al canal de cada local del lote.
+
+**La carta del lote** (`/p/{lote}?mesa=…`) lista los locales y abre la carta de
+cada uno con su marca; el carrito es uno solo para todos. Al enviar
+(`POST /orders/lote`) el backend lo parte en **un pedido por local**: cada cocina
+recibe lo suyo y **cada caja cobra solo lo suyo**, mientras el comensal ve una
+cuenta de mesa con todo. Las reglas son del lote, no de cada local: código de
+mesa (`table_code_required`), confirmación del mesero (`waiter_confirm`) y
+pedidos cruzados (`staff_cross_orders`: el mesero de un local toma un pedido para
+otro, que es de ese otro y no lleva su usuario).
 
 ## La plataforma (super admin)
 
@@ -133,6 +149,12 @@ con `platform.scope` y panel `/plataforma`. Ve restaurantes y plazoletas, su pla
 su uso y quién los administra —**nunca sus ventas ni pedidos**—; cambia planes,
 suspende cuentas (`is_active`; 403 `restaurant_suspended` / `food_court_suspended`),
 edita precios y límites, y lleva el libro de pagos.
+
+**Todo restaurante nuevo arranca probando Pro 14 días** (`SubscriptionService::iniciarPrueba`):
+una suscripción `trialing` con `is_trial` e importe cero, que no cuenta como pago
+ni como ingreso. Al vencer cae al gratuito como cualquier periodo. Mientras dura,
+`PlanRequestService` compara contra el plan gratuito, así que se puede pedir el
+Básico aunque cueste menos que lo que se está probando.
 
 **No hay pasarela.** El cliente pide un plan desde su panel (`plan_requests`), paga
 por fuera y la plataforma aprueba: aprobar es lo que activa el plan y registra el
@@ -149,7 +171,7 @@ En local, el sembrado crea `superadmin@test.com` / `password`; fuera de local, n
 
 ## Estado
 
-Backend y panel completos y verificados de punta a punta. **431 tests** en el
+Backend y panel completos y verificados de punta a punta. **525 tests** en el
 backend (`php artisan test`); el frontend no tiene tests automatizados todavía.
 
 ### Despliegue
@@ -174,9 +196,17 @@ Environment del servicio Compose.
 
 - **El worker y el cron ya van en el compose** (`restart: unless-stopped`). Fuera
   de Docker haría falta Supervisor o systemd para `queue:work` y `schedule:work`.
-- **Recuperación de contraseña.** Hoy solo un admin puede cambiar la de un
-  empleado. Falta el flujo por correo, y con él configurar el envío real:
-  `MAIL_MAILER` apunta al log.
+- **Correo saliente.** Recuperar la contraseña manda un correo; sin
+  `MAIL_MAILER=smtp` se escribe en el log y no sale nada. Con Gmail basta una
+  contraseña de aplicación en `MAIL_USERNAME` / `MAIL_PASSWORD`
+  (`.env.deploy.example`); da unos 500 correos al día.
+- **HTTPS.** La app instalable y abrir sin señal necesitan el service worker, que
+  el navegador solo acepta en HTTPS o `localhost`. Por HTTP (el QA de ahora) la
+  cola de pedidos y lo guardado en el móvil sí funcionan, pero recargar sin señal
+  no abre la app.
+- **Clave de Claude.** La carta desde foto (solo Pro) llama a la API de Claude y
+  la paga la plataforma: unos USD 0,15 por foto con Opus 5.6, con un tope de 10
+  lecturas al mes por restaurante. Sin `ANTHROPIC_API_KEY` se apaga sola.
 - **Credenciales de WhatsApp.** El bot está construido y probado con `Http::fake`,
   pero nunca habló con Meta. El uso previsto —responder dentro de la ventana de 24 h
   que abre el cliente— no tiene coste; solo se pagan plantillas fuera de esa
@@ -186,5 +216,5 @@ Environment del servicio Compose.
 
 ### Aplazado a una 2.0
 
-Turnos de caja (`shifts` tiene tabla y modelo, sin controlador), pasarela de pago
+Pasarela de pago
 —el cobro es manual a propósito— y que el bot procese audio, imágenes y ubicación.

@@ -4,11 +4,13 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useTitulo } from '../../lib/useTitulo'
 import FotoProducto from '../../components/FotoProducto'
+import { useEnLinea } from '../../lib/useEnLinea'
 import { dinero } from '../../lib/formato'
 import { variablesDeCarta } from '../../lib/paleta'
 import type { EstadoPedido, TipoAviso, TipoPedidoQr } from '../../api/tipos'
 import { BotonesAviso, CodigoCompartir } from './AvisosMesa'
 import { falloDeMesa, publico, textoDeFallo } from './clientePublico'
+import { esAgotado } from '../../lib/conexion'
 import CodigoMesa from './CodigoMesa'
 import { useCodigoMesa } from './useCodigoMesa'
 
@@ -63,6 +65,7 @@ type ProductoPub = {
   image_url: string | null
   price: string
   preparation_time: number
+  is_suggested: boolean
   additional_groups: GrupoPub[]
 }
 type MenuPub = {
@@ -77,18 +80,31 @@ type MenuPub = {
   }
   table: { id: number; number: string } | null
   table_code_required: boolean
+  /** Menú exprés: la cocina va a tope y hoy faltan los platos lentos. */
+  express?: boolean
   categories: { id: number; name: string; image_url: string | null; products: ProductoPub[] }[]
 }
 
 type RondaMesa = {
   id: number
+  /** En una mesa de plazoleta, el local de esta ronda. */
+  restaurant?: { name: string; slug: string } | null
   round: number
   status: EstadoPedido
   type: TipoPedidoQr
   diner_name: string | null
   total: string
   created_at: string
-  items: { name: string; quantity: number; subtotal: string; additionals: string[] }[]
+  items: {
+    product_id: number | null
+    additional_ids: number[]
+    shared_parts: number | null
+    is_share: boolean
+    name: string
+    quantity: number
+    subtotal: string
+    additionals: string[]
+  }[]
 }
 /** Lo que le toca a un comensal. `diner_name` nulo = los pedidos sin nombre. */
 type ComensalPub = {
@@ -105,9 +121,17 @@ type EstadoMesaPub = {
   total: number
 }
 
+/** Lo último que pidió este móvil en el restaurante, para repetirlo. */
+type UltimoPedido = {
+  items: { product_id: number; quantity: number; additional_ids: number[] }[]
+  at: string
+}
+
 type Linea = {
   clave: string
   producto: ProductoPub
+  /** En la carta del lote el carrito junta varios locales: de cuál es esta línea. */
+  local?: { slug: string; nombre: string }
   cantidad: number
   notas: string
   adicionales: AdicionalPub[]
@@ -216,22 +240,55 @@ function useSeccionVisible(claves: string) {
   return [activa, setActiva] as const
 }
 
-export default function MenuPublico() {
-  const { slug } = useParams()
+/**
+ * La carta de un local vista desde el QR de una mesa compartida de plazoleta.
+ *
+ * Es la misma carta con otra mesa: la mesa, su código, su cuenta y sus avisos
+ * son del lote (`/lote/{slug}`), y el carrito es uno solo para todos los
+ * locales. Al enviar, el backend lo parte en un pedido por local.
+ */
+export type CartaDelLote = {
+  slug: string
+  nombre: string
+  /** El local que se está viendo. */
+  local: string
+  mesa: { id: number; number: string } | null
+  pideCodigo: boolean
+  /** Entra con el carrito abierto: viene de «Ver mi pedido» en la lista de locales. */
+  abrirCarrito: boolean
+  onVolver: () => void
+}
+
+export default function MenuPublico({ lote }: { lote?: CartaDelLote } = {}) {
+  const { slug: slugRuta } = useParams()
+  const slug = lote?.local ?? slugRuta
   const [params] = useSearchParams()
   const codigoMesa = params.get('mesa') ?? ''
   const cliente = useQueryClient()
 
+  // De quién es la mesa: del local o, en una plazoleta, del lote. El carrito,
+  // el nombre y el código van por ese ámbito, así que en el lote se comparten
+  // entre todos los locales.
+  const ambito = lote ? `lote:${lote.slug}` : slug
+  const base = lote ? `/lote/${lote.slug}` : `/menu/${slug}`
+
   // El carrito sobrevive a recargar y a que se apague la pantalla, que en una
   // mesa pasa constantemente. Va por mesa: el mismo móvil en otra mesa empieza
   // de cero.
-  const [carrito, setCarrito] = useRecordado<Linea[]>(`carrito:${slug}:${codigoMesa}`, [])
-  const [nombre, setNombre] = useRecordado<string>(`comensal:${slug}`, '')
-  const [codigo, setCodigo] = useRecordado<string | null>(`codigo:${slug}:${codigoMesa}`, null)
+  const [carrito, setCarrito] = useRecordado<Linea[]>(`carrito:${ambito}:${codigoMesa}`, [])
+  const [nombre, setNombre] = useRecordado<string>(`comensal:${ambito}`, '')
+  // Lo último que se pidió desde este móvil en este restaurante, para
+  // «Lo de la última vez». Vive en el móvil y no en una cuenta: pedirle a
+  // alguien que se registre para repetir un plato es más fricción que ayuda.
+  const enLinea = useEnLinea()
+  const [ultimo, setUltimo] = useRecordado<UltimoPedido | null>(`ultimo:${slug}`, null)
+  const [codigo, setCodigo] = useRecordado<string | null>(`codigo:${ambito}:${codigoMesa}`, null)
 
   const [configurando, setConfigurando] = useState<ProductoPub | null>(null)
   // 'codigo' es la puerta a la que lleva "Enviar": al pasarla se vuelve al carrito.
-  const [hoja, setHoja] = useState<'carrito' | 'comanda' | 'codigo' | null>(null)
+  const [hoja, setHoja] = useState<'carrito' | 'comanda' | 'codigo' | null>(
+    lote?.abrirCarrito ? 'carrito' : null,
+  )
   const [notaGeneral, setNotaGeneral] = useState('')
   const [tipo, setTipo] = useState<TipoPedidoQr>('dine_in')
   const [reciente, setReciente] = useState<number | null>(null)
@@ -251,15 +308,17 @@ export default function MenuPublico() {
     queryFn: async () =>
       (
         await publico.get<MenuPub>(`/menu/${slug}`, {
-          params: codigoMesa ? { qr: codigoMesa } : {},
+          // En el lote la mesa no es del local: la resuelve la lista de locales.
+          params: codigoMesa && !lote ? { qr: codigoMesa } : {},
         })
       ).data,
     retry: 1,
   })
 
-  const pideCodigo = Boolean(data?.table && data.table_code_required)
+  const mesaCarta = lote ? lote.mesa : (data?.table ?? null)
+  const pideCodigo = Boolean(mesaCarta && (lote ? lote.pideCodigo : data?.table_code_required))
   const sesion = useCodigoMesa({
-    slug,
+    base,
     codigoMesa,
     requerido: pideCodigo,
     codigo,
@@ -273,11 +332,11 @@ export default function MenuPublico() {
   // La cuenta de la mesa se refresca sola: mientras miras la carta, alguien
   // sentado enfrente puede estar pidiendo.
   const { data: mesa } = useQuery({
-    queryKey: ['estado-mesa', slug, codigoMesa, codigo],
+    queryKey: ['estado-mesa', base, codigoMesa, codigo],
     queryFn: async () => {
       try {
         const params = codigo ? { code: codigo } : {}
-        const respuesta = await publico.get<EstadoMesaPub>(`/menu/${slug}/mesa/${codigoMesa}`, {
+        const respuesta = await publico.get<EstadoMesaPub>(`${base}/mesa/${codigoMesa}`, {
           params,
         })
         setProblema(null)
@@ -291,7 +350,7 @@ export default function MenuPublico() {
         throw error
       }
     },
-    enabled: Boolean(data?.table) && !sesion.falta,
+    enabled: Boolean(data && mesaCarta) && !sesion.falta,
     refetchInterval: REFRESCO_MESA,
     // Con la pantalla apagada no hay nadie mirando, y el móvil está en una mesa
     // sin cargador.
@@ -316,8 +375,8 @@ export default function MenuPublico() {
 
   const enviar = useMutation({
     mutationFn: async () => {
-      const { data: pedido } = await publico.post('/orders/qr', {
-        restaurant_slug: slug,
+      const { data: pedido } = await publico.post(lote ? '/orders/lote' : '/orders/qr', {
+        ...(lote ? { food_court_slug: lote.slug } : { restaurant_slug: slug }),
         qr_code: codigoMesa,
         code: codigo,
         type: tipo,
@@ -330,9 +389,18 @@ export default function MenuPublico() {
           additionals: l.adicionales.map((a) => a.id),
         })),
       })
-      return pedido as { id: number; status: EstadoPedido }
+      // El lote responde un pedido por local; para resaltar basta el primero.
+      return (lote ? pedido.orders[0] : pedido) as { id: number; status: EstadoPedido }
     },
     onSuccess: (pedido) => {
+      setUltimo({
+        items: carrito.map((l) => ({
+          product_id: l.producto.id,
+          quantity: l.cantidad,
+          additional_ids: l.adicionales.map((a) => a.id),
+        })),
+        at: new Date().toISOString(),
+      })
       setCarrito([])
       setNotaGeneral('')
       setTipo('dine_in')
@@ -340,9 +408,12 @@ export default function MenuPublico() {
       // A la cuenta de la mesa, no a una pantalla sin salida: ahí ve su ronda
       // junto a las de los demás y puede seguir pidiendo.
       setHoja('comanda')
-      cliente.invalidateQueries({ queryKey: ['estado-mesa', slug, codigoMesa] })
+      cliente.invalidateQueries({ queryKey: ['estado-mesa', base, codigoMesa] })
     },
     onError: (error) => {
+      // Algo del carrito se agotó desde que se cargó la carta: se recarga para
+      // que salga marcado y el comensal vea qué quitar.
+      if (esAgotado(error)) cliente.invalidateQueries({ queryKey: ['menu-publico'] })
       if (falloDeMesa(error).tipo !== 'codigo') return
       sesion.rechazar(codigo)
       setHoja('codigo')
@@ -359,6 +430,21 @@ export default function MenuPublico() {
   )
   const unidades = carrito.reduce((s, l) => s + l.cantidad, 0)
 
+  const productosPorId = useMemo(
+    () => new Map((data?.categories ?? []).flatMap((c) => c.products).map((p) => [p.id, p])),
+    [data],
+  )
+
+  // «¿Algo más?»: los que marcó el dueño y no están ya en el pedido. Cuatro
+  // como mucho, que es lo que cabe sin que el carrito parezca una segunda carta.
+  const sugeridos = useMemo(
+    () =>
+      [...productosPorId.values()]
+        .filter((p) => p.is_suggested && !carrito.some((l) => l.producto.id === p.id))
+        .slice(0, 4),
+    [productosPorId, carrito],
+  )
+
   function agregar(
     producto: ProductoPub,
     adicionales: AdicionalPub[],
@@ -374,11 +460,60 @@ export default function MenuPublico() {
     setCarrito((previo) =>
       previo.some((l) => l.clave === clave)
         ? previo.map((l) => (l.clave === clave ? { ...l, cantidad: l.cantidad + cantidad } : l))
-        : [...previo, { clave, producto, cantidad, notas, adicionales }],
+        : [
+            ...previo,
+            {
+              clave,
+              producto,
+              cantidad,
+              notas,
+              adicionales,
+              ...(lote && data ? { local: { slug: lote.local, nombre: data.restaurant.name } } : {}),
+            },
+          ],
     )
 
     setConfigurando(null)
     setAviso((a) => ({ id: (a?.id ?? 0) + 1, texto: producto.name }))
+  }
+
+  /**
+   * «Pedir igual»: lo que pidió otro de la mesa, con sus mismos adicionales.
+   * Se busca en la carta de hoy, no se reconstruye del pedido: un plato
+   * retirado no se ofrece, y si un adicional ya no está se abre la hoja del
+   * producto para elegir en vez de mandar algo distinto sin avisar.
+   */
+  function pedirIgual(productoId: number, adicionalIds: number[]) {
+    const producto = productosPorId.get(productoId)
+    if (!producto) return
+
+    const disponibles = producto.additional_groups.flatMap((g) => g.additionals)
+    const adicionales = disponibles.filter((a) => adicionalIds.includes(a.id))
+
+    if (adicionales.length !== adicionalIds.length) {
+      setHoja(null)
+      setConfigurando(producto)
+      return
+    }
+
+    agregar(producto, adicionales, '', 1)
+    setHoja('carrito')
+  }
+
+  // Lo que sigue en la carta de lo que se pidió la última vez. Un plato que ya
+  // no se vende, o con un adicional agotado, se deja fuera en vez de cambiarlo
+  // por otro sin preguntar.
+  const repetibles = (ultimo?.items ?? []).flatMap((l) => {
+    const producto = productosPorId.get(l.product_id)
+    if (!producto) return []
+    const disponibles = producto.additional_groups.flatMap((g) => g.additionals)
+    const adicionales = disponibles.filter((a) => l.additional_ids.includes(a.id))
+    return adicionales.length === l.additional_ids.length ? [{ producto, adicionales, cantidad: l.quantity }] : []
+  })
+
+  function repetirUltimo() {
+    for (const r of repetibles) agregar(r.producto, r.adicionales, '', r.cantidad)
+    setHoja('carrito')
   }
 
   if (isLoading) return <Cargando />
@@ -396,7 +531,7 @@ export default function MenuPublico() {
 
   // Sin mesa reconocida no se puede pedir: el pedido no sabría a dónde ir. La
   // carta se deja ver igualmente, que para eso también sirve.
-  const sinMesa = !data.table
+  const sinMesa = !mesaCarta
 
   return (
     <MotionConfig reducedMotion="user">
@@ -407,7 +542,7 @@ export default function MenuPublico() {
       style={variablesDeCarta(restaurant.brand_color)}
       className="carta-del-local min-h-dvh bg-piedra-50"
     >
-      <Portada restaurante={restaurant} mesa={data.table} />
+      <Portada restaurante={restaurant} mesa={mesaCarta} lote={lote} />
 
       {pideCodigo && codigo && (
         <div className="mx-auto max-w-2xl px-5 py-3">
@@ -444,6 +579,40 @@ export default function MenuPublico() {
       )}
 
       <main className="mx-auto max-w-2xl px-5 pb-40 pt-8">
+        {!enLinea && (
+          <p role="status" className="mb-6 rounded-xl bg-piedra-900 px-4 py-3 text-sm font-semibold text-white">
+            Sin conexión. Tu pedido queda guardado en este móvil y lo envías cuando vuelva la señal.
+          </p>
+        )}
+
+        {mesaCarta && carrito.length === 0 && repetibles.length > 0 && (
+          <section
+            aria-labelledby="la-ultima-vez"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-piedra-200 bg-white p-4"
+          >
+            <div className="min-w-0 flex-1">
+              <h2 id="la-ultima-vez" className="font-semibold text-piedra-900">
+                Lo de la última vez
+              </h2>
+              <p className="truncate text-sm text-piedra-600">
+                {repetibles.map((r) => `${r.cantidad}× ${r.producto.name}`).join(', ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={repetirUltimo}
+              className="min-h-11 shrink-0 rounded-xl border border-marca-600 px-4 text-sm font-semibold text-marca-800"
+            >
+              Pedir lo mismo
+            </button>
+          </section>
+        )}
+
+        {data?.express && (
+          <p className="mb-6 rounded-xl bg-piedra-100 px-4 py-3 text-sm text-piedra-700">
+            Hay mucha gente en este momento: por ahora mostramos los platos que salen más rápido.
+          </p>
+        )}
         {conPlatos.map((categoria) => {
           return (
             <section
@@ -532,6 +701,7 @@ export default function MenuPublico() {
       {(hoja === 'carrito' || (hoja === 'codigo' && !sesion.falta)) && (
         <HojaCarrito
           carrito={carrito}
+          porLocal={Boolean(lote)}
           moneda={moneda}
           total={total}
           nota={notaGeneral}
@@ -540,7 +710,7 @@ export default function MenuPublico() {
           onNombre={setNombre}
           tipo={tipo}
           onTipo={setTipo}
-          mesa={data.table?.number ?? ''}
+          mesa={mesaCarta?.number ?? ''}
           enviando={enviar.isPending}
           error={
             // Un código rechazado no es un error del carrito: lo cuenta la puerta.
@@ -550,6 +720,13 @@ export default function MenuPublico() {
                   'No pudimos enviar el pedido. Inténtalo otra vez.',
                 )
               : null
+          }
+          sugeridos={sugeridos}
+          onSugerido={(p) =>
+            // Con adicionales obligatorios no se puede añadir a ciegas.
+            p.additional_groups.some((g) => g.is_required && g.additionals.length > 0)
+              ? (setHoja(null), setConfigurando(p))
+              : agregar(p, [], '', 1)
           }
           onCerrar={() => setHoja(null)}
           onCambiarCantidad={(clave, cantidad) =>
@@ -565,17 +742,17 @@ export default function MenuPublico() {
 
       {sesion.falta && (hoja === 'comanda' || hoja === 'codigo') && (
         <Hoja
-          titulo={data.table ? `Mesa ${data.table.number}` : 'La cuenta'}
+          titulo={mesaCarta ? `Mesa ${mesaCarta.number}` : 'La cuenta'}
           onCerrar={() => setHoja(null)}
           cerrar="Seguir viendo"
         >
           <CodigoMesa
-            slug={slug}
+            base={base}
             codigoMesa={codigoMesa}
             cerrada={sesion.cerrada}
             falloAlAbrir={sesion.apertura.error}
             onEntrar={(bueno, estado) => {
-              cliente.setQueryData(['estado-mesa', slug, codigoMesa, bueno], estado)
+              cliente.setQueryData(['estado-mesa', base, codigoMesa, bueno], estado)
               setCodigo(bueno)
               setHoja(hoja === 'codigo' ? 'carrito' : 'comanda')
             }}
@@ -587,18 +764,20 @@ export default function MenuPublico() {
       {hoja === 'comanda' && !sesion.falta && (
         <HojaComanda
           rondas={rondas}
+          puedePedir={(id) => id !== null && productosPorId.has(id) && !sinMesa}
+          onPedirIgual={pedirIgual}
           comensales={mesa?.diners ?? []}
           yo={nombre}
           total={mesa?.total ?? 0}
           moneda={moneda}
-          mesa={data.table?.number ?? ''}
+          mesa={mesaCarta?.number ?? ''}
           reciente={reciente}
           problema={problema}
           avisos={
             mesa && (
               <>
                 <BotonesAviso
-                  slug={slug}
+                  base={base}
                   codigoMesa={codigoMesa}
                   codigo={codigo}
                   aviso={mesa.call_type}
@@ -634,19 +813,33 @@ export default function MenuPublico() {
 function Portada({
   restaurante,
   mesa,
+  lote,
 }: {
   restaurante: MenuPub['restaurant']
   mesa: MenuPub['table']
+  lote?: CartaDelLote
 }) {
   return (
     <header>
       <div
-        className="px-5 pb-7 pt-9"
+        className={`px-5 pb-7 ${lote ? 'pt-3' : 'pt-9'}`}
         style={{
           background: 'var(--marca-pura, var(--color-marca-700))',
           color: 'var(--tinta-marca, #ffffff)',
         }}
       >
+        {lote && (
+          <div className="mx-auto mb-4 max-w-2xl">
+            <button
+              type="button"
+              onClick={lote.onVolver}
+              className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold underline-offset-4 hover:underline"
+            >
+              <span aria-hidden="true">←</span> Todos los locales de {lote.nombre}
+            </button>
+          </div>
+        )}
+
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1126,6 +1319,8 @@ function Reparto({
 
 function HojaComanda({
   rondas,
+  puedePedir,
+  onPedirIgual,
   comensales,
   yo,
   total,
@@ -1137,6 +1332,9 @@ function HojaComanda({
   onCerrar,
 }: {
   rondas: RondaMesa[]
+  /** Si el plato se sigue vendiendo hoy: solo entonces se ofrece «Pedir igual». */
+  puedePedir: (productoId: number | null) => boolean
+  onPedirIgual: (productoId: number, adicionalIds: number[]) => void
   comensales: ComensalPub[]
   yo: string
   total: number
@@ -1196,6 +1394,11 @@ function HojaComanda({
                     <span className="text-micro font-bold uppercase tracking-[0.14em] text-piedra-500">
                       Pedido {ronda.round}
                     </span>
+                    {ronda.restaurant && (
+                      <span className="text-sm font-semibold text-marca-800">
+                        {ronda.restaurant.name}
+                      </span>
+                    )}
                     {ronda.diner_name && (
                       <span className="text-sm font-semibold text-piedra-800">
                         {ronda.diner_name}
@@ -1218,16 +1421,30 @@ function HojaComanda({
                   <ul className="flex flex-col gap-1.5">
                     {ronda.items.map((item, i) => (
                       <li key={i} className="flex items-baseline gap-3 text-sm">
-                        <span className="cifras shrink-0 text-piedra-500">{item.quantity}×</span>
+                        <span className="cifras shrink-0 text-piedra-500">
+                          {item.is_share ? `1/${item.shared_parts}` : `${item.quantity}×`}
+                        </span>
                         <span className="min-w-0 flex-1 text-piedra-800">
                           {item.name}
                           {item.additionals.length > 0 && (
                             <span className="text-piedra-500"> · {item.additionals.join(', ')}</span>
                           )}
+                          {item.shared_parts && !item.is_share && (
+                            <span className="text-piedra-600"> · dividido entre {item.shared_parts}</span>
+                          )}
                         </span>
                         <span className="cifras shrink-0 text-piedra-600">
                           {dinero(item.subtotal, moneda)}
                         </span>
+                        {!item.is_share && puedePedir(item.product_id) && (
+                          <button
+                            onClick={() => onPedirIgual(item.product_id as number, item.additional_ids)}
+                            aria-label={`Pedir igual: ${item.name}`}
+                            className="-my-3 -mr-2 flex min-h-11 shrink-0 items-center rounded-full px-2 text-sm font-semibold text-marca-800 underline underline-offset-4"
+                          >
+                            Igual
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1262,7 +1479,10 @@ function HojaComanda({
         </button>
 
         <p className="mt-3 text-center text-xs text-piedra-500">
-          Se paga al final, todo junto, con el personal.
+          {/* En una plazoleta cada ronda trae su local, y cada local cobra lo suyo. */}
+          {rondas.some((r) => r.restaurant)
+            ? 'Se paga al final con el personal: cada local cobra lo suyo.'
+            : 'Se paga al final, todo junto, con el personal.'}
         </p>
       </footer>
     </Hoja>
@@ -1432,6 +1652,7 @@ function HojaProducto({
 
 function HojaCarrito({
   carrito,
+  porLocal,
   moneda,
   total,
   nota,
@@ -1443,11 +1664,17 @@ function HojaCarrito({
   mesa,
   enviando,
   error,
+  sugeridos,
+  onSugerido,
   onCerrar,
   onCambiarCantidad,
   onEnviar,
 }: {
+  sugeridos: ProductoPub[]
+  onSugerido: (p: ProductoPub) => void
   carrito: Linea[]
+  /** Carta del lote: cada línea dice de qué local es. */
+  porLocal: boolean
   moneda: string
   total: number
   nota: string
@@ -1474,6 +1701,9 @@ function HojaCarrito({
               <li key={l.clave} className="flex items-start gap-3 border-b border-piedra-100 pb-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-piedra-900">{l.producto.name}</p>
+                  {porLocal && l.local && (
+                    <p className="text-sm font-medium text-marca-800">{l.local.nombre}</p>
+                  )}
                   {l.adicionales.length > 0 && (
                     <p className="text-sm text-piedra-500">
                       {l.adicionales.map((a) => a.name).join(', ')}
@@ -1494,6 +1724,39 @@ function HojaCarrito({
             )
           })}
         </ul>
+
+        {sugeridos.length > 0 && carrito.length > 0 && (
+          <section className="mt-5" aria-labelledby="algo-mas">
+            <h3 id="algo-mas" className="mb-2 font-semibold text-piedra-800">
+              ¿Algo más?
+            </h3>
+            <ul className="flex flex-col gap-2">
+              {sugeridos.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSugerido(p)}
+                    className="flex min-h-13 w-full items-center gap-3 rounded-xl border border-piedra-200 px-3 text-left hover:border-marca-400"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-piedra-800">{p.name}</span>
+                    <span className="cifras shrink-0 text-sm text-piedra-600">{dinero(p.price, moneda)}</span>
+                    <span
+                      aria-hidden
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold"
+                      style={{
+                        background: 'var(--marca-pura, var(--color-marca-700))',
+                        color: 'var(--tinta-marca, #ffffff)',
+                      }}
+                    >
+                      +
+                    </span>
+                    <span className="sr-only">Añadir</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Dónde se come. Va aquí y no por plato: cocina y empaquetado se
             deciden por comanda, y partir una comanda en dos destinos es lo que

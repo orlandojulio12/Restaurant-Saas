@@ -19,6 +19,8 @@ class OrderItem extends Model
         'subtotal',
         'notes',
         'status',
+        'shared_parts',
+        'shared_from_id',
     ];
 
     protected function casts(): array

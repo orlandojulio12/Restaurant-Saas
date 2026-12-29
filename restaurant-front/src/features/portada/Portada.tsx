@@ -116,6 +116,7 @@ function aTarjeta(p: PlanPublico, destacado: boolean): Tarjeta {
       p.has_inventory ? 'Inventario' : null,
       p.has_financials ? 'Finanzas' : null,
       p.has_reports ? 'Reportes' : null,
+      p.has_menu_import ? 'Carta desde una foto' : null,
     ].filter((x): x is string => Boolean(x)),
   }
 }
@@ -171,8 +172,8 @@ export default function Portada() {
         gratis.max_tables > 0 ? `${gratis.max_tables} mesas` : 'mesas sin límite',
         gratis.max_products > 0 ? `${gratis.max_products} productos` : 'productos sin límite',
         gratis.max_daily_orders > 0 ? `${gratis.max_daily_orders} pedidos al día` : 'pedidos sin límite',
-      ].join(', ').replace(/, ([^,]*)$/, ' y $1')}.`
-    : 'Sí. El plan Gratis permite 2 mesas, 20 productos y 20 pedidos al día.'
+      ].join(', ').replace(/, ([^,]*)$/, ' y $1')}. Además, todo restaurante nuevo empieza con 14 días de Pro gratis.`
+    : 'Sí. El plan Gratis permite 2 mesas, 20 productos y 20 pedidos al día. Además, todo restaurante nuevo empieza con 14 días de Pro gratis.'
   const loteDePago = (lotes.data ?? []).filter((p) => p.price_monthly > 0).sort((a, b) => a.price_monthly - b.price_monthly)[0]
 
   return (
@@ -264,7 +265,7 @@ export default function Portada() {
                   </a>
                 </div>
                 <p className="mt-6 text-sm text-tinta-suave">
-                  Plan Gratis para empezar · El cliente no instala nada
+                  14 días de Pro gratis · El cliente no instala nada
                 </p>
               </Slide>
             </div>
